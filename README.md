@@ -149,6 +149,8 @@ Checked operations return `std::optional` to indicate failure. Unchecked operati
 
 On GCC, `transform_points()` uses `[[gnu::flatten]]` to encourage inlining during batch transformations. To disable this optimization, define `TE_MATH_DISABLE_FLATTEN` consistently in all translation units using the library.
 
+For GCC builds targeting AVX2 with `-O2` or `-O3` and autovectorization enabled, `TE_MATH_ENABLE_PACKED_EQUALITY` optionally enables representation-based equality for four-component 64-bit integer vectors. The default comparison remains unchanged. Constant expressions and unsupported layouts use component-wise comparison. Benchmark before enabling this option on a new compiler or target. Keep configuration macros consistent across all translation units.
+
 ### Intended Use
 
 * Real-time rendering

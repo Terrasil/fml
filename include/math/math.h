@@ -27,6 +27,12 @@
 #define TE_MATH_HOT_INLINE
 #endif
 
+#if defined(__GNUC__) && !defined(__clang__) && !defined(TE_MATH_DISABLE_FLATTEN)
+#define TE_MATH_FLATTEN [[gnu::flatten]]
+#else
+#define TE_MATH_FLATTEN
+#endif
+
 namespace te::math {
     template <class T>
     concept scalar = std::is_arithmetic_v<T> && !std::same_as<T, bool>;
@@ -285,6 +291,11 @@ namespace te::math {
         // For padding-free integer objects only, equality of value bits is
         // equivalent to component-wise equality. No pointer punning, no
         // overreads, no endian dependency. constexpr uses the field path.
+#if defined(TE_MATH_ENABLE_PACKED_EQUALITY) && defined(__GNUC__) && !defined(__clang__) && defined(__AVX2__)
+        inline constexpr bool packed_equality_enabled = true;
+#else
+        inline constexpr bool packed_equality_enabled = false;
+#endif
         template<class V> inline constexpr bool packed_equality_available =
             std::is_trivially_copyable_v<V> && std::has_unique_object_representations_v<V> &&
             (sizeof(V)==2 || sizeof(V)==4 || sizeof(V)%8==0);
@@ -306,7 +317,13 @@ namespace te::math {
         }
         if constexpr (N == 2) return a.x == b.x && a.y == b.y;
         else if constexpr (N == 3) return a.x == b.x && a.y == b.y && a.z == b.z;
-        else if constexpr (N == 4) return a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w;
+        else if constexpr (N == 4) {
+            if constexpr (detail::packed_equality_enabled && std::integral<T> && sizeof(T) == 8 &&
+                          detail::packed_equality_available<vec<T, N>>) {
+                if (!std::is_constant_evaluated()) return std::memcmp(&a, &b, sizeof(a)) == 0;
+            }
+            return a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w;
+        }
         else {
             for (std::size_t i = 0; i < N; ++i)
                 if (a[i] != b[i]) return false;
@@ -1993,9 +2010,7 @@ namespace te::math {
     }
     template <class T>
         requires std::floating_point<T>
-#if defined(__GNUC__) && !defined(__clang__) && !defined(TE_MATH_DISABLE_FLATTEN)
-    [[gnu::flatten]]
-#endif
+    TE_MATH_FLATTEN
     constexpr bool transform_points(std::span<const vec<T, 3>> in, std::span<vec<T, 3>> out, const affine3<T>& m) {
         return transform_batch(in, out, [&](auto v) { return m.point(v); });
     }
@@ -3775,4 +3790,5 @@ namespace te::math::colors {
 }
 namespace te::math {using colors::invert_rgba;using colors::pack_rgbm;using colors::unpack_rgbm;using colors::blend_add;using colors::blend_subtract;}
 
+#undef TE_MATH_FLATTEN
 #undef TE_MATH_HOT_INLINE
