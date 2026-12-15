@@ -582,10 +582,12 @@ namespace te::math {
         TE_MATH_HOT_INLINE static constexpr mat identity()
             requires(C == R)
         {
-            mat a{};
-            for (std::size_t i = 0; i < C; ++i)
-                a[i][i] = 1;
-            return a;
+            if constexpr(C==3 || C==4) return mat(T(1));
+            else {
+                mat a{};
+                for(std::size_t i=0;i<C;++i) a[i][i]=1;
+                return a;
+            }
         }
     };
     template <scalar T, std::size_t C, std::size_t R = C> requires(C >= 2 && R >= 2)
@@ -1318,7 +1320,7 @@ namespace te::math {
         return {a.w / b, a.x / b, a.y / b, a.z / b};
     }
     template <std::floating_point T> TE_MATH_HOT_INLINE constexpr T dot(quat_t<T> a, quat_t<T> b) {
-        return dot(vec<T, 4>{a.w, a.x, a.y, a.z}, vec<T, 4>{b.w, b.x, b.y, b.z});
+        return (a.w*b.w+a.x*b.x)+(a.y*b.y+a.z*b.z);
     }
     template <std::floating_point T> constexpr quat_t<T> inverse_unchecked(quat_t<T> q) {
         return conjugate(q) * (T(1) / dot(q, q));
@@ -1402,14 +1404,9 @@ namespace te::math {
                 vec<T,3>{xz+wy,yz-wx,1-(xx+yy)}};
     }
     template <std::floating_point T> constexpr mat<T, 4> trs_matrix(vec<T, 3> p, quat_t<T> q, vec<T, 3> s) {
-        auto m = mat3_cast_unit(q);
-        mat<T, 4> a{};
-        for (std::size_t j = 0; j < 3; j++) {
-            auto c = m[j] * s[j];
-            a[j] = {c.x, c.y, c.z, 0};
-        }
-        a[3] = {p.x, p.y, p.z, 1};
-        return a;
+        const auto m = mat3_cast_unit(q);
+        return {vec<T,4>{m[0]*s.x,T(0)}, vec<T,4>{m[1]*s.y,T(0)},
+                vec<T,4>{m[2]*s.z,T(0)}, vec<T,4>{p,T(1)}};
     }
     template <std::floating_point T>
     constexpr std::optional<mat<T, 4>> try_look_at_rh(vec<T, 3> eye, vec<T, 3> target, vec<T, 3> up) {
@@ -1596,10 +1593,18 @@ namespace te::math::colors {
         return {f(0), f(T(2) / 3), f(T(1) / 3)};
     }
     template <std::floating_point T> constexpr vec<T, 3> rgb_to_hsl(vec<T, 3> c) {
-        auto h = rgb_to_hsv(c);
-        T hi = h.z, lo = std::min({c.x, c.y, c.z}), d = hi - lo, l = lo + d / T(2);
-        T denom = l <= T(.5) ? hi + lo : (T(1) - hi) + (T(1) - lo);
-        return {h.x, d == 0 ? T(0) : d / denom, l};
+        const T hi=std::max({c.x,c.y,c.z}), lo=std::min({c.x,c.y,c.z}), d=hi-lo;
+        T h=0;
+        if(d!=0) {
+            if(hi==c.x) h=(c.y-c.z)/d;
+            else if(hi==c.y) h=(c.z-c.x)/d+2;
+            else h=(c.x-c.y)/d+4;
+            h/=6;
+            if(h<0) h+=1;
+        }
+        const T l=lo+d/T(2);
+        const T denom=l<=T(.5)?hi+lo:(T(1)-hi)+(T(1)-lo);
+        return {h,d==0?T(0):d/denom,l};
     }
     template <std::floating_point T> constexpr vec<T, 3> hsl_to_rgb(vec<T, 3> c) {
         T v = c.z + c.y * std::min(c.z, T(1) - c.z);
@@ -1940,28 +1945,26 @@ namespace te::math {
             T s = std::sqrt(d + 1) * 2;
             return {s / 4, (m[1][2] - m[2][1]) / s, (m[2][0] - m[0][2]) / s, (m[0][1] - m[1][0]) / s};
         }
-        std::size_t i = m[1][1] > m[0][0] ? 1 : 0;
-        if (m[2][2] > m[i][i])
-            i = 2;
-        std::size_t j = (i + 1) % 3, k = (i + 2) % 3;
-        T s = std::sqrt(1 + m[i][i] - m[j][j] - m[k][k]) * 2;
-        vec<T, 3> v{};
-        v[i] = s / 4;
-        v[j] = (m[i][j] + m[j][i]) / s;
-        v[k] = (m[i][k] + m[k][i]) / s;
-        return {(m[j][k] - m[k][j]) / s, v.x, v.y, v.z};
+        const auto m00=m[0].x, m11=m[1].y, m22=m[2].z;
+        if (m11 > m00) {
+            if (!(m22 > m11)) {
+                const T s=std::sqrt(1+m11-m22-m00)*2;
+                return {(m[2].x-m[0].z)/s, (m[1].x+m[0].y)/s, s/4, (m[1].z+m[2].y)/s};
+            }
+        } else if (!(m22 > m00)) {
+            const T s=std::sqrt(1+m00-m11-m22)*2;
+            return {(m[1].z-m[2].y)/s, s/4, (m[0].y+m[1].x)/s, (m[0].z+m[2].x)/s};
+        }
+        const T s=std::sqrt(1+m22-m00-m11)*2;
+        return {(m[0].y-m[1].x)/s, (m[2].x+m[0].z)/s, (m[2].y+m[1].z)/s, s/4};
     }
     template <std::floating_point T> constexpr mat<T, 4> translation_matrix(vec<T, 3> p) {
-        auto m = mat<T, 4>::identity();
-        m[3] = {p.x, p.y, p.z, 1};
-        return m;
+        return {vec<T,4>{1,0,0,0},vec<T,4>{0,1,0,0},
+                vec<T,4>{0,0,1,0},vec<T,4>{p,T(1)}};
     }
     template <std::floating_point T> constexpr mat<T, 4> scale_matrix(vec<T, 3> s) {
-        auto m = mat<T, 4>::identity();
-        m[0][0] = s.x;
-        m[1][1] = s.y;
-        m[2][2] = s.z;
-        return m;
+        return {vec<T,4>{s.x,0,0,0},vec<T,4>{0,s.y,0,0},
+                vec<T,4>{0,0,s.z,0},vec<T,4>{0,0,0,1}};
     }
     template <std::floating_point T> TE_MATH_HOT_INLINE constexpr mat<T, 4> orthographic_rh_zo(T l, T r, T b, T t, T n, T f) {
         return mat<T,4>{vec<T,4>{T(2)/(r-l),0,0,0},vec<T,4>{0,T(2)/(t-b),0,0},
@@ -3354,15 +3357,37 @@ namespace te::math {
     template<std::floating_point T> constexpr T mirror_repeat(T x){return T(1)-std::abs(mod(x,T(2))-T(1));}
     template<std::floating_point T,std::size_t N> constexpr vec<T,N> repeat(const vec<T,N>& x){return fract(x);}
     template<std::floating_point T,std::size_t N> constexpr vec<T,N> mirror_repeat(const vec<T,N>& x){return generate<T,N>([&](auto i){return mirror_repeat(x[i]);});}
-    template<scalar T,std::size_t N> constexpr T comp_add(const vec<T,N>& v){T r=v[0];for(std::size_t i=1;i<N;++i)r=detail::sum(r,v[i]);return r;}
-    template<scalar T,std::size_t N> constexpr T comp_mul(const vec<T,N>& v){T r=v[0];for(std::size_t i=1;i<N;++i)r=detail::product(r,v[i]);return r;}
+    template<scalar T,std::size_t N> constexpr T comp_add(const vec<T,N>& v){
+        if constexpr(N==2) return detail::sum(v.x,v.y);
+        else if constexpr(N==3) return detail::sum(detail::sum(v.x,v.y),v.z);
+        else if constexpr(N==4) return detail::sum(detail::sum(detail::sum(v.x,v.y),v.z),v.w);
+        else {T r=v[0];for(std::size_t i=1;i<N;++i)r=detail::sum(r,v[i]);return r;}
+    }
+    template<scalar T,std::size_t N> constexpr T comp_mul(const vec<T,N>& v){
+        if constexpr(N==2) return detail::product(v.x,v.y);
+        else if constexpr(N==3) return detail::product(detail::product(v.x,v.y),v.z);
+        else if constexpr(N==4) return detail::product(detail::product(detail::product(v.x,v.y),v.z),v.w);
+        else {T r=v[0];for(std::size_t i=1;i<N;++i)r=detail::product(r,v[i]);return r;}
+    }
     template<scalar T,std::size_t N> constexpr T comp_min(const vec<T,N>& v){T r=v[0];for(std::size_t i=1;i<N;++i)r=std::min(r,v[i]);return r;}
     template<scalar T,std::size_t N> constexpr T comp_max(const vec<T,N>& v){T r=v[0];for(std::size_t i=1;i<N;++i)r=std::max(r,v[i]);return r;}
+    template<scalar T,std::size_t N> requires(N==4 && std::same_as<T,float>)
+    TE_MATH_HOT_INLINE constexpr T comp_min(const vec<T,N>& v) {
+        return std::min(std::min(std::min(v.x,v.y),v.z),v.w);
+    }
+    template<scalar T,std::size_t N> requires(N==4 && std::same_as<T,float>)
+    TE_MATH_HOT_INLINE constexpr T comp_max(const vec<T,N>& v) {
+        return std::max(std::max(std::max(v.x,v.y),v.z),v.w);
+    }
     template<std::floating_point T> constexpr bool epsilon_equal(T a,T b,T e){return std::abs(a-b)<e;}
     template<std::floating_point T> constexpr bool epsilon_not_equal(T a,T b,T e){return std::abs(a-b)>=e;}
     template<std::floating_point T,std::size_t N> constexpr mask<N> epsilon_equal(const vec<T,N>& a,const vec<T,N>& b,T e){return less_than(abs(a-b),vec<T,N>(e));}
     template<std::floating_point T,std::size_t N> constexpr mask<N> epsilon_not_equal(const vec<T,N>& a,const vec<T,N>& b,T e){return greater_equal(abs(a-b),vec<T,N>(e));}
-    template<std::floating_point T,std::size_t N> constexpr bool is_null(const vec<T,N>& a,T e){return all(less_equal(abs(a),vec<T,N>(e)));}
+    template<std::floating_point T,std::size_t N> constexpr bool is_null(const vec<T,N>& a,T e){
+        if constexpr(N==3 || N==4) {
+            return [&]<std::size_t... I>(std::index_sequence<I...>){return ((std::abs(a[I])<=e)&&...);}(std::make_index_sequence<N>{});
+        } else return all(less_equal(abs(a),vec<T,N>(e)));
+    }
     template<std::floating_point T,std::size_t N> constexpr bool is_normalized(const vec<T,N>& a,T e){return std::abs(length(a)-T(1))<=T(2)*e;}
     template<std::floating_point T,std::size_t N> constexpr bool are_orthogonal(const vec<T,N>& a,const vec<T,N>& b,T e){return std::abs(dot(a,b))<=std::max(T(1),length(a))*std::max(T(1),length(b))*e;}
     template<std::floating_point T> constexpr T length2(T x){return x*x;}
@@ -3370,17 +3395,61 @@ namespace te::math {
     template<std::floating_point T,std::size_t N> constexpr T distance2(const vec<T,N>& a,const vec<T,N>& b){return distance_squared(a,b);}
     template<std::floating_point T,std::size_t N> constexpr T l1_norm(const vec<T,N>& v){return comp_add(abs(v));}
     template<std::floating_point T,std::size_t N> constexpr T l2_norm(const vec<T,N>& v){return length(v);}
-    template<std::floating_point T,std::size_t N> constexpr T lx_norm(const vec<T,N>& v,unsigned p){assert(p>0);T s=0;for(std::size_t i=0;i<N;++i)s+=std::pow(std::abs(v[i]),T(p));return std::pow(s,T(1)/T(p));}
+    template<std::floating_point T,std::size_t N> constexpr T lx_norm(const vec<T,N>& v,unsigned p){assert(p>0);T s=0;if constexpr(small_dimension<N>) {
+        if(p==1) {for(std::size_t i=0;i<N;++i)s+=std::abs(v[i]);return s;}
+        }for(std::size_t i=0;i<N;++i)s+=std::pow(std::abs(v[i]),T(p));return std::pow(s,T(1)/T(p));}
     template<std::floating_point T,std::size_t N> constexpr T linf_norm(const vec<T,N>& v){return comp_max(abs(v));}
     template<scalar T,std::size_t C,std::size_t R> constexpr vec<T,C> row(const mat<T,C,R>& m,std::size_t r){assert(r<R);return generate<T,C>([&](auto c){return m[c][r];});}
     template<scalar T,std::size_t C,std::size_t R> constexpr mat<T,C,R> row(mat<T,C,R> m,std::size_t r,const vec<T,C>& v){assert(r<R);for(std::size_t c=0;c<C;++c)m[c][r]=v[c];return m;}
     template<scalar T,std::size_t C,std::size_t R> constexpr vec<T,R> column(const mat<T,C,R>& m,std::size_t c){assert(c<C);return m[c];}
     template<scalar T,std::size_t C,std::size_t R> constexpr mat<T,C,R> column(mat<T,C,R> m,std::size_t c,const vec<T,R>& v){assert(c<C);m[c]=v;return m;}
+    namespace detail {
+        template<std::size_t J,scalar T,std::size_t N,std::size_t... I>
+        TE_MATH_HOT_INLINE constexpr vec<T,N> diagonal_lane(T x,std::index_sequence<I...>) {
+            return {T(I==J?x:T(0))...};
+        }
+        template<std::size_t J,scalar T,std::size_t C,std::size_t R>
+        TE_MATH_HOT_INLINE constexpr vec<T,R> diagonal_rect_column(const vec<T,std::min(C,R)>& v) {
+            if constexpr(J<std::min(C,R)) return diagonal_lane<J,T,R>(v[J],std::make_index_sequence<R>{});
+            else return vec<T,R>{};
+        }
+        template<scalar T,std::size_t C,std::size_t R,std::size_t... J>
+        TE_MATH_HOT_INLINE constexpr mat<T,C,R> diagonal_small_matrix(const vec<T,std::min(C,R)>& v,std::index_sequence<J...>) {
+            return {diagonal_rect_column<J,T,C,R>(v)...};
+        }
+    }
     template<scalar T,std::size_t N> constexpr mat<T,N> diagonal_matrix(const vec<T,N>& v){mat<T,N> m{};for(std::size_t i=0;i<N;++i)m[i][i]=v[i];return m;}
+    template<scalar T,std::size_t N> requires small_dimension<N>
+    TE_MATH_HOT_INLINE constexpr mat<T,N> diagonal_matrix(const vec<T,N>& v) {
+        return detail::diagonal_small_matrix<T,N,N>(v,std::make_index_sequence<N>{});
+    }
     template<scalar T,std::size_t C,std::size_t R> TE_MATH_HOT_INLINE constexpr vec<T,std::min(C,R)> diagonal(const mat<T,C,R>& m){return generate<T,std::min(C,R)>([&](auto i){return m[i][i];});}
     template<std::floating_point T,std::size_t N> constexpr mat<T,N> inverse_transpose(const mat<T,N>& m){return transpose(inverse(m));}
+    namespace detail {
+        template<std::size_t C,std::floating_point T,std::size_t N,std::size_t... R>
+        TE_MATH_HOT_INLINE constexpr bool identity_column(const mat<T,N>& m,T e,std::index_sequence<R...>) {
+            return ((std::abs(m[C][R]-T(C==R))<=e)&&...);
+        }
+        template<std::floating_point T,std::size_t N,std::size_t... C>
+        TE_MATH_HOT_INLINE constexpr bool identity_small(const mat<T,N>& m,T e,std::index_sequence<C...>) {
+            return (identity_column<C>(m,e,std::make_index_sequence<N>{})&&...);
+        }
+    }
     template<std::floating_point T,std::size_t N> constexpr bool is_identity(const mat<T,N>& m,T e){for(std::size_t c=0;c<N;++c)for(std::size_t r=0;r<N;++r)if(!(std::abs(m[c][r]-T(c==r))<=e))return false;return true;}
-    template<std::floating_point T,std::size_t N> constexpr bool is_orthonormal(const mat<T,N>& m,T e){return is_identity(transpose(m)*m,e);}
+    template<std::floating_point T,std::size_t N> requires(N==2 || N==3)
+    TE_MATH_HOT_INLINE constexpr bool is_identity(const mat<T,N>& m,T e) {
+        return detail::identity_small(m,e,std::make_index_sequence<N>{});
+    }
+    template<std::floating_point T,std::size_t N> constexpr bool is_orthonormal(const mat<T,N>& m,T e){
+        if constexpr(N==2 || N==3) {
+            auto valid=[&](const vec<T,N>& a,const vec<T,N>& b,T target) {
+                return std::abs(dot(a,b)-target)<=e;
+            };
+            if(!valid(m[0],m[0],T(1)) || !valid(m[0],m[1],T(0)) || !valid(m[1],m[1],T(1))) return false;
+            if constexpr(N==3) if(!valid(m[0],m[2],T(0)) || !valid(m[1],m[2],T(0)) || !valid(m[2],m[2],T(1))) return false;
+            return true;
+        } else return is_identity(transpose(m)*m,e);
+    }
     template<std::floating_point T> constexpr mat<T,4> translate(const mat<T,4>& m,const vec<T,3>& v){return {m[0],m[1],m[2],m[0]*v.x+m[1]*v.y+m[2]*v.z+m[3]};}
     template<std::floating_point T> constexpr mat<T,4> scale(const mat<T,4>& m,const vec<T,3>& v){return {m[0]*v.x,m[1]*v.y,m[2]*v.z,m[3]};}
     template<std::floating_point T> constexpr mat<T,4> rotate(const mat<T,4>& m,T angle,const vec<T,3>& axis){auto r=rotation_matrix(angle,normalize(axis));return {m[0]*r[0].x+m[1]*r[0].y+m[2]*r[0].z,m[0]*r[1].x+m[1]*r[1].y+m[2]*r[1].z,m[0]*r[2].x+m[1]*r[2].y+m[2]*r[2].z,m[3]};}
@@ -3626,14 +3695,50 @@ namespace te::math {
 }
 
 namespace te::math {
+    namespace detail {
+        template<unsigned... B> constexpr auto packed_offsets() {
+            std::array<unsigned,sizeof...(B)> offsets{};
+            unsigned i=0,offset=0;
+            ((offsets[i++]=offset,offset+=B),...);
+            return offsets;
+        }
+    }
     template<unsigned... B,std::floating_point T> requires(sizeof...(B)>=2 && ((B>0&&B<=16)&&...) && ((B+...)<=64))
-    constexpr std::uint64_t pack_unorm_bits(const vec<T,sizeof...(B)>& v){constexpr std::array<unsigned,sizeof...(B)> widths{B...};std::uint64_t out=0;unsigned offset=0;for(std::size_t i=0;i<widths.size();++i){auto n=widths[i];auto m=(1u<<n)-1;T x=v[i];auto q=std::isnan(x)?0u:std::uint32_t(std::round(std::clamp(x,T(0),T(1))*T(m)));out|=std::uint64_t(q)<<offset;offset+=n;}return out;}
+    constexpr std::uint64_t pack_unorm_bits(const vec<T,sizeof...(B)>& v){
+        if constexpr(small_dimension<sizeof...(B)>) {
+            constexpr std::array<unsigned,sizeof...(B)> widths{B...};
+            constexpr auto offsets=detail::packed_offsets<B...>();
+            auto lane=[&]<std::size_t I>() {constexpr unsigned n=widths[I];constexpr auto m=(1u<<n)-1;T x=v[I];auto q=std::isnan(x)?0u:std::uint32_t(std::round(std::clamp(x,T(0),T(1))*T(m)));return std::uint64_t(q)<<offsets[I];};
+            return [&]<std::size_t... I>(std::index_sequence<I...>){return (lane.template operator()<I>()|...);}(std::make_index_sequence<sizeof...(B)>{});
+        } else {constexpr std::array<unsigned,sizeof...(B)> widths{B...};std::uint64_t out=0;unsigned offset=0;for(std::size_t i=0;i<widths.size();++i){auto n=widths[i];auto m=(1u<<n)-1;T x=v[i];auto q=std::isnan(x)?0u:std::uint32_t(std::round(std::clamp(x,T(0),T(1))*T(m)));out|=std::uint64_t(q)<<offset;offset+=n;}return out;}
+    }
     template<unsigned... B> requires(sizeof...(B)>=2 && ((B>0&&B<=16)&&...) && ((B+...)<=64))
-    constexpr vec<float,sizeof...(B)> unpack_unorm_bits(std::uint64_t p){constexpr std::array<unsigned,sizeof...(B)> widths{B...};vec<float,sizeof...(B)> out{};unsigned offset=0;for(std::size_t i=0;i<widths.size();++i){auto m=(1u<<widths[i])-1;out[i]=float((p>>offset)&m)*(1.f/float(m));offset+=widths[i];}return out;}
+    constexpr vec<float,sizeof...(B)> unpack_unorm_bits(std::uint64_t p){
+        if constexpr(sizeof...(B)==3 || sizeof...(B)==4) {
+            constexpr std::array<unsigned,sizeof...(B)> widths{B...};
+            constexpr auto offsets=detail::packed_offsets<B...>();
+            auto lane=[&]<std::size_t I>() {constexpr unsigned n=widths[I];constexpr auto m=(1u<<n)-1;return float((p>>offsets[I])&m)*(1.f/float(m));};
+            return [&]<std::size_t... I>(std::index_sequence<I...>){return vec<float,sizeof...(B)>{lane.template operator()<I>()...};}(std::make_index_sequence<sizeof...(B)>{});
+        } else {constexpr std::array<unsigned,sizeof...(B)> widths{B...};vec<float,sizeof...(B)> out{};unsigned offset=0;for(std::size_t i=0;i<widths.size();++i){auto m=(1u<<widths[i])-1;out[i]=float((p>>offset)&m)*(1.f/float(m));offset+=widths[i];}return out;}
+    }
     template<unsigned... B,std::floating_point T> requires(sizeof...(B)>=2 && ((B>=2&&B<=16)&&...) && ((B+...)<=64))
-    constexpr std::uint64_t pack_snorm_bits(const vec<T,sizeof...(B)>& v){constexpr std::array<unsigned,sizeof...(B)> widths{B...};std::uint64_t out=0;unsigned offset=0;for(std::size_t i=0;i<widths.size();++i){auto n=widths[i];auto m=(1u<<n)-1,k=(1u<<(n-1))-1;T x=v[i];auto q=std::isnan(x)?0:std::int32_t(std::round(std::clamp(x,T(-1),T(1))*T(k)));out|=std::uint64_t(std::uint32_t(q)&m)<<offset;offset+=n;}return out;}
+    constexpr std::uint64_t pack_snorm_bits(const vec<T,sizeof...(B)>& v){
+        if constexpr(small_dimension<sizeof...(B)>) {
+            constexpr std::array<unsigned,sizeof...(B)> widths{B...};
+            constexpr auto offsets=detail::packed_offsets<B...>();
+            auto lane=[&]<std::size_t I>() {constexpr unsigned n=widths[I];constexpr auto m=(1u<<n)-1;T x=v[I];constexpr auto k=(1u<<(n-1))-1;auto q=std::isnan(x)?0:std::int32_t(std::round(std::clamp(x,T(-1),T(1))*T(k)));return std::uint64_t(std::uint32_t(q)&m)<<offsets[I];};
+            return [&]<std::size_t... I>(std::index_sequence<I...>){return (lane.template operator()<I>()|...);}(std::make_index_sequence<sizeof...(B)>{});
+        } else {constexpr std::array<unsigned,sizeof...(B)> widths{B...};std::uint64_t out=0;unsigned offset=0;for(std::size_t i=0;i<widths.size();++i){auto n=widths[i];auto m=(1u<<n)-1,k=(1u<<(n-1))-1;T x=v[i];auto q=std::isnan(x)?0:std::int32_t(std::round(std::clamp(x,T(-1),T(1))*T(k)));out|=std::uint64_t(std::uint32_t(q)&m)<<offset;offset+=n;}return out;}
+    }
     template<unsigned... B> requires(sizeof...(B)>=2 && ((B>=2&&B<=16)&&...) && ((B+...)<=64))
-    constexpr vec<float,sizeof...(B)> unpack_snorm_bits(std::uint64_t p){constexpr std::array<unsigned,sizeof...(B)> widths{B...};vec<float,sizeof...(B)> out{};unsigned offset=0;for(std::size_t i=0;i<widths.size();++i){auto n=widths[i];auto m=(1u<<n)-1,k=(1u<<(n-1))-1;auto q=bitfield_extract(std::bit_cast<std::int32_t>(std::uint32_t((p>>offset)&m)),0,n);out[i]=std::max(-1.f,float(q)*(1.f/float(k)));offset+=n;}return out;}
+    constexpr vec<float,sizeof...(B)> unpack_snorm_bits(std::uint64_t p){
+        if constexpr(sizeof...(B)==3 || sizeof...(B)==4) {
+            constexpr std::array<unsigned,sizeof...(B)> widths{B...};
+            constexpr auto offsets=detail::packed_offsets<B...>();
+            auto lane=[&]<std::size_t I>() {constexpr unsigned n=widths[I];constexpr auto m=(1u<<n)-1;constexpr auto k=(1u<<(n-1))-1;const auto q=bitfield_extract(std::bit_cast<std::int32_t>(std::uint32_t((p>>offsets[I])&m)),0,n);return std::max(-1.f,float(q)*(1.f/float(k)));};
+            return [&]<std::size_t... I>(std::index_sequence<I...>){return vec<float,sizeof...(B)>{lane.template operator()<I>()...};}(std::make_index_sequence<sizeof...(B)>{});
+        } else {constexpr std::array<unsigned,sizeof...(B)> widths{B...};vec<float,sizeof...(B)> out{};unsigned offset=0;for(std::size_t i=0;i<widths.size();++i){auto n=widths[i];auto m=(1u<<n)-1,k=(1u<<(n-1))-1;auto q=bitfield_extract(std::bit_cast<std::int32_t>(std::uint32_t((p>>offset)&m)),0,n);out[i]=std::max(-1.f,float(q)*(1.f/float(k)));offset+=n;}return out;}
+    }
     template<std::floating_point T> constexpr std::uint8_t pack_unorm1x8(T x){return std::uint8_t(detail::pack_norm_lane<8,false>(x));}
     template<std::floating_point T> constexpr std::uint16_t pack_unorm1x16(T x){return std::uint16_t(detail::pack_norm_lane<16,false>(x));}
     template<std::floating_point T> constexpr std::uint8_t pack_snorm1x8(T x){return std::uint8_t(detail::pack_norm_lane<8,true>(x));}
@@ -3797,7 +3902,10 @@ namespace te::math {
     template<std::floating_point T> constexpr vec<T,3> project(const vec<T,3>& p,const mat<T,4>& m,const mat<T,4>& q,const vec<T,4>& v){return project_zo(p,m,q,v);}
     template<std::floating_point T> constexpr vec<T,3> unproject(const vec<T,3>& p,const mat<T,4>& m,const mat<T,4>& q,const vec<T,4>& v){return unproject_zo(p,m,q,v);}
     template<std::floating_point T> constexpr mat<T,4> pick_matrix(const vec<T,2>& center,const vec<T,2>& delta,const vec<T,4>& viewport){assert(delta.x>0&&delta.y>0);vec<T,3> tr{(viewport.z-T(2)*(center.x-viewport.x))/delta.x,(viewport.w-T(2)*(center.y-viewport.y))/delta.y,0};return scale(translation_matrix(tr),vec<T,3>{viewport.z/delta.x,viewport.w/delta.y,1});}
-    template<scalar T,std::size_t C,std::size_t R> TE_MATH_HOT_INLINE constexpr mat<T,C,R> diagonal_matrix(const vec<T,std::min(C,R)>& v){mat<T,C,R> m{};for(std::size_t i=0;i<std::min(C,R);++i)m[i][i]=v[i];return m;}
+    template<scalar T,std::size_t C,std::size_t R> TE_MATH_HOT_INLINE constexpr mat<T,C,R> diagonal_matrix(const vec<T,std::min(C,R)>& v) {
+        if constexpr(small_dimension<C> && small_dimension<R>) return detail::diagonal_small_matrix<T,C,R>(v,std::make_index_sequence<C>{});
+        else {mat<T,C,R> m{};for(std::size_t i=0;i<std::min(C,R);++i)m[i][i]=v[i];return m;}
+    }
     template<scalar T> constexpr mat<T,3> matrix_cross3(vec<T,3> v){return {T(0),v.z,-v.y,-v.z,T(0),v.x,v.y,-v.x,T(0)};}
     template<std::floating_point T> constexpr mat<T,4> matrix_cross4(vec<T,3> v){auto m=matrix_cross3(v).template cast<T,4,4>();m[3][3]=0;return m;}
     template<std::floating_point T> constexpr vec<T,3> triangle_normal(vec<T,3> a,vec<T,3> b,vec<T,3> c){return normalize(cross(b-a,c-a));}
