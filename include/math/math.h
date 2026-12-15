@@ -1993,6 +1993,9 @@ namespace te::math {
     }
     template <class T>
         requires std::floating_point<T>
+#if defined(__GNUC__) && !defined(__clang__) && !defined(TE_MATH_DISABLE_FLATTEN)
+    [[gnu::flatten]]
+#endif
     constexpr bool transform_points(std::span<const vec<T, 3>> in, std::span<vec<T, 3>> out, const affine3<T>& m) {
         return transform_batch(in, out, [&](auto v) { return m.point(v); });
     }
