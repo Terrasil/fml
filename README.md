@@ -1,6 +1,6 @@
-## Math
+## FML (Fast Math Library)
 
-Math is a general-purpose header-only C++26 mathematics library for graphics, game development and numerical computations.
+FML is a general-purpose header-only C++26 mathematics library for graphics, game development and numerical computations.
 
 The implementation uses dimension-based algorithms and compiler autovectorization, with specialized operations for small vectors and matrices.
 
@@ -30,9 +30,9 @@ The implementation uses dimension-based algorithms and compiler autovectorizatio
 Add the `include` directory to the compiler's include paths.
 
 ```cpp
-#include <math/math.h>
+#include <fml/fml.h>
 
-using namespace te::math;
+using namespace fml;
 
 constexpr vec3f a{1, 2, 3};
 constexpr vec3f b{4, 5, 6};
@@ -41,6 +41,18 @@ constexpr auto product = dot(a, b);
 constexpr auto normal = cross(a, b);
 const auto direction = normalize(a);
 ```
+
+### Compiler portability and migration
+
+The installed header is `<fml/fml.h>`. All library symbols are under `fml` (including `fml::colors`). Update the include path, namespace qualifications and any compiler configuration macros when moving from an earlier release.
+
+The fixed-size matrix import/export paths use `std::index_sequence`, `std::array` and ordered fold expressions. Checked inversion of small double-precision matrices uses compile-time elimination stages and retains scaled pivoting, wide intermediates and two-sided residual checks. A flat, constexpr matrix constructor is used for double-precision translation matrices. Other scalar types keep the direct column constructor. Larger matrices use general algorithms. No source-level ISA dispatch, SIMD intrinsics, inline assembly or fast-math options are introduced by these optimizations.
+
+Define `FML_DISABLE_INLINE_HINTS` to disable force-inline attributes. Define `FML_DISABLE_FLATTEN` to disable the existing GCC flatten attribute. Both switches must be consistent across translation units. The small-vector coordinate aliases still use the compiler's anonymous-struct extension.
+
+### Additional performance refinement
+
+The current release uses direct ordered min/max reductions for selected small vectors and a short-circuit compile-time fold for four-component finiteness checks. Direct column construction removes matrix casts from `matrix_cross4` and double-precision single-axis Euler matrices.
 
 ### Types
 
@@ -147,7 +159,7 @@ Checked operations return `std::optional` to indicate failure. Unchecked operati
 
 ### Compiler Optimization
 
-On GCC, `transform_points()` uses `[[gnu::flatten]]` to encourage inlining during batch transformations. To disable this optimization, define `TE_MATH_DISABLE_FLATTEN` consistently in all translation units using the library.
+On GCC, `transform_points()` uses `[[gnu::flatten]]` to encourage inlining during batch transformations. To disable this optimization, define `FML_DISABLE_FLATTEN` consistently in all translation units using the library.
 
 Vector and matrix operations use dimension-based specialization for sizes 2, 3 and 4, with general algorithms for larger dimensions. The library does not select algorithms based on CPU instruction set extensions. Scalar compiler math builtins may be used where supported, with portable fallbacks. No handwritten SIMD intrinsics, inline assembly or fast-math flags are required.
 

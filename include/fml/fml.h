@@ -19,36 +19,38 @@
 #include <type_traits>
 #include <utility>
 
-#if defined(__GNUC__) || defined(__clang__)
-#define TE_MATH_HOT_INLINE [[gnu::always_inline]]
+#if defined(FML_DISABLE_INLINE_HINTS)
+#define FML_HOT_INLINE
+#elif defined(__GNUC__) || defined(__clang__)
+#define FML_HOT_INLINE [[gnu::always_inline]]
 #elif defined(_MSC_VER)
-#define TE_MATH_HOT_INLINE __forceinline
+#define FML_HOT_INLINE __forceinline
 #else
-#define TE_MATH_HOT_INLINE
+#define FML_HOT_INLINE
 #endif
 
-#if defined(__GNUC__) && !defined(__clang__) && !defined(TE_MATH_DISABLE_FLATTEN)
-#define TE_MATH_FLATTEN [[gnu::flatten]]
+#if defined(__GNUC__) && !defined(__clang__) && !defined(FML_DISABLE_FLATTEN)
+#define FML_FLATTEN [[gnu::flatten]]
 #else
-#define TE_MATH_FLATTEN
+#define FML_FLATTEN
 #endif
 
-namespace te::math {
+namespace fml {
     template <class T>
     concept scalar = std::is_arithmetic_v<T> && !std::same_as<T, bool>;
     namespace detail {
         // Narrow unsigned integers otherwise promote to signed int on common targets.
         // Force unsigned arithmetic so modulo-2^width semantics do not invoke UB.
-        template <scalar T> TE_MATH_HOT_INLINE constexpr auto arithmetic_operand(T x) noexcept {
+        template <scalar T> FML_HOT_INLINE constexpr auto arithmetic_operand(T x) noexcept {
             if constexpr (std::unsigned_integral<T> && sizeof(T) < sizeof(unsigned int))
                 return static_cast<unsigned int>(x);
             else
                 return x;
         }
-        template <scalar T> TE_MATH_HOT_INLINE constexpr T product(T a, T b) noexcept {
+        template <scalar T> FML_HOT_INLINE constexpr T product(T a, T b) noexcept {
             return T(arithmetic_operand(a) * arithmetic_operand(b));
         }
-        template <scalar T> TE_MATH_HOT_INLINE constexpr T sum(T a, T b) noexcept {
+        template <scalar T> FML_HOT_INLINE constexpr T sum(T a, T b) noexcept {
             return T(arithmetic_operand(a) + arithmetic_operand(b));
         }
     }
@@ -71,17 +73,17 @@ namespace te::math {
                 values[i] = static_cast<T>(v[i]);
         }
         template <scalar U, std::size_t M = N> requires(M >= 2)
-        TE_MATH_HOT_INLINE constexpr vec<U, M> cast() const noexcept {
+        FML_HOT_INLINE constexpr vec<U, M> cast() const noexcept {
             vec<U, M> result{};
             for (std::size_t i = 0; i < std::min(std::size_t(N), M); ++i)
                 result[i] = static_cast<U>((*this)[i]);
             return result;
         }
-        TE_MATH_HOT_INLINE constexpr T& operator[](std::size_t i) noexcept {
+        FML_HOT_INLINE constexpr T& operator[](std::size_t i) noexcept {
             assert(i < N);
             return values[i];
         }
-        TE_MATH_HOT_INLINE constexpr const T& operator[](std::size_t i) const noexcept {
+        FML_HOT_INLINE constexpr const T& operator[](std::size_t i) const noexcept {
             assert(i < N);
             return values[i];
         }
@@ -104,7 +106,7 @@ namespace te::math {
             requires(M > 4)
         constexpr explicit vec(const vec<U, M>& v) noexcept : x(static_cast<T>(v[0])), y(static_cast<T>(v[1])) {}
         template <scalar U, std::size_t M = 2> requires(M >= 2)
-        TE_MATH_HOT_INLINE constexpr vec<U, M> cast() const noexcept {
+        FML_HOT_INLINE constexpr vec<U, M> cast() const noexcept {
             if constexpr (M == 2) return {static_cast<U>(x), static_cast<U>(y)};
             else if constexpr (M == 3) return {static_cast<U>(x), static_cast<U>(y), U(0)};
             else if constexpr (M == 4) return {static_cast<U>(x), static_cast<U>(y), U(0), U(0)};
@@ -115,11 +117,11 @@ namespace te::math {
             return result;
             }
         }
-        TE_MATH_HOT_INLINE constexpr T& operator[](std::size_t i) noexcept {
+        FML_HOT_INLINE constexpr T& operator[](std::size_t i) noexcept {
             assert(i < 2);
             return i == 0 ? x : y;
         }
-        TE_MATH_HOT_INLINE constexpr const T& operator[](std::size_t i) const noexcept {
+        FML_HOT_INLINE constexpr const T& operator[](std::size_t i) const noexcept {
             assert(i < 2);
             return i == 0 ? x : y;
         }
@@ -146,7 +148,7 @@ namespace te::math {
             requires(M > 4)
         constexpr explicit vec(const vec<U, M>& v) noexcept : x(static_cast<T>(v[0])), y(static_cast<T>(v[1])), z(static_cast<T>(v[2])) {}
         template <scalar U, std::size_t M = 3> requires(M >= 2)
-        TE_MATH_HOT_INLINE constexpr vec<U, M> cast() const noexcept {
+        FML_HOT_INLINE constexpr vec<U, M> cast() const noexcept {
             if constexpr (M == 2) return {static_cast<U>(x), static_cast<U>(y)};
             else if constexpr (M == 3) return {static_cast<U>(x), static_cast<U>(y), static_cast<U>(z)};
             else if constexpr (M == 4) return {static_cast<U>(x), static_cast<U>(y), static_cast<U>(z), U(0)};
@@ -157,11 +159,11 @@ namespace te::math {
             return result;
             }
         }
-        TE_MATH_HOT_INLINE constexpr T& operator[](std::size_t i) noexcept {
+        FML_HOT_INLINE constexpr T& operator[](std::size_t i) noexcept {
             assert(i < 3);
             return i == 0 ? x : i == 1 ? y : z;
         }
-        TE_MATH_HOT_INLINE constexpr const T& operator[](std::size_t i) const noexcept {
+        FML_HOT_INLINE constexpr const T& operator[](std::size_t i) const noexcept {
             assert(i < 3);
             return i == 0 ? x : i == 1 ? y : z;
         }
@@ -185,7 +187,7 @@ namespace te::math {
             requires(M > 4)
         constexpr explicit vec(const vec<U, M>& v) noexcept : x(static_cast<T>(v[0])), y(static_cast<T>(v[1])), z(static_cast<T>(v[2])), w(static_cast<T>(v[3])) {}
         template <scalar U, std::size_t M = 4> requires(M >= 2)
-        TE_MATH_HOT_INLINE constexpr vec<U, M> cast() const noexcept {
+        FML_HOT_INLINE constexpr vec<U, M> cast() const noexcept {
             if constexpr (M == 2) return {static_cast<U>(x), static_cast<U>(y)};
             else if constexpr (M == 3) return {static_cast<U>(x), static_cast<U>(y), static_cast<U>(z)};
             else if constexpr (M == 4) return {static_cast<U>(x), static_cast<U>(y), static_cast<U>(z), static_cast<U>(w)};
@@ -196,11 +198,11 @@ namespace te::math {
             return result;
             }
         }
-        TE_MATH_HOT_INLINE constexpr T& operator[](std::size_t i) noexcept {
+        FML_HOT_INLINE constexpr T& operator[](std::size_t i) noexcept {
             assert(i < 4);
             return i == 0 ? x : i == 1 ? y : i == 2 ? z : w;
         }
-        TE_MATH_HOT_INLINE constexpr const T& operator[](std::size_t i) const noexcept {
+        FML_HOT_INLINE constexpr const T& operator[](std::size_t i) const noexcept {
             assert(i < 4);
             return i == 0 ? x : i == 1 ? y : i == 2 ? z : w;
         }
@@ -244,7 +246,7 @@ namespace te::math {
     using vec4l = vec<std::int64_t, 4>;
     using vec4ul = vec<std::uint64_t, 4>;
     using vec4ld = vec<long double, 4>;
-    template <scalar T, std::size_t N, class F> TE_MATH_HOT_INLINE constexpr vec<T, N> generate(F f) {
+    template <scalar T, std::size_t N, class F> FML_HOT_INLINE constexpr vec<T, N> generate(F f) {
         if constexpr (N == 2) return vec<T,N>{T(f(0)),T(f(1))};
         else if constexpr (N == 3) return vec<T,N>{T(f(0)),T(f(1)),T(f(2))};
         else if constexpr (N == 4) return vec<T,N>{T(f(0)),T(f(1)),T(f(2)),T(f(3))};
@@ -255,36 +257,36 @@ namespace te::math {
             return out;
         }
     }
-#define TE_MATH_VEC_OP(op)                                                                                             \
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N> operator op(const vec<T, N>& a, const vec<T, N>& b) {       \
+#define FML_VEC_OP(op)                                                                                             \
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N> operator op(const vec<T, N>& a, const vec<T, N>& b) {       \
         return generate<T, N>(                                                                                         \
             [&](auto i) { return detail::arithmetic_operand(a[i]) op detail::arithmetic_operand(b[i]); });             \
     }                                                                                                                  \
     template <scalar T, std::size_t N>                                                                                 \
-    TE_MATH_HOT_INLINE constexpr vec<T, N> operator op(const vec<T, N>& a, std::type_identity_t<T> b) {                                   \
+    FML_HOT_INLINE constexpr vec<T, N> operator op(const vec<T, N>& a, std::type_identity_t<T> b) {                                   \
         return generate<T, N>(                                                                                         \
             [&](auto i) { return detail::arithmetic_operand(a[i]) op detail::arithmetic_operand(b); });                \
     }                                                                                                                  \
     template <scalar T, std::size_t N>                                                                                 \
-    TE_MATH_HOT_INLINE constexpr vec<T, N> operator op(std::type_identity_t<T> a, const vec<T, N>& b) {                                   \
+    FML_HOT_INLINE constexpr vec<T, N> operator op(std::type_identity_t<T> a, const vec<T, N>& b) {                                   \
         return generate<T, N>(                                                                                         \
             [&](auto i) { return detail::arithmetic_operand(a) op detail::arithmetic_operand(b[i]); });                \
     }
-    TE_MATH_VEC_OP(+)
-    TE_MATH_VEC_OP(-) TE_MATH_VEC_OP(*)
-#undef TE_MATH_VEC_OP
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N> operator/(const vec<T, N>& a, const vec<T, N>& b) {
+    FML_VEC_OP(+)
+    FML_VEC_OP(-) FML_VEC_OP(*)
+#undef FML_VEC_OP
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N> operator/(const vec<T, N>& a, const vec<T, N>& b) {
         return generate<T, N>([&](auto i) { return a[i] / b[i]; });
     }
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N> operator/(const vec<T, N>& a, std::type_identity_t<T> b) {
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N> operator/(const vec<T, N>& a, std::type_identity_t<T> b) {
         return generate<T, N>([&](auto i) { return a[i] / b; });
     }
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N> operator/(std::type_identity_t<T> a, const vec<T, N>& b) {
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N> operator/(std::type_identity_t<T> a, const vec<T, N>& b) {
         return generate<T, N>([&](auto i) { return a / b[i]; });
     }
 
         template <scalar T, std::size_t N>
-        TE_MATH_HOT_INLINE constexpr vec<T, N> operator-(const vec<T, N>& a) {
+        FML_HOT_INLINE constexpr vec<T, N> operator-(const vec<T, N>& a) {
         return generate<T, N>([&](auto i) { return -a[i]; });
     }
     namespace detail {
@@ -294,13 +296,13 @@ namespace te::math {
         template<class V> inline constexpr bool packed_equality_available =
             std::is_trivially_copyable_v<V> && std::has_unique_object_representations_v<V> &&
             (sizeof(V)==2 || sizeof(V)==4 || sizeof(V)%8==0);
-        template<class V> TE_MATH_HOT_INLINE std::uint64_t object_word_xor(const V& a, const V& b, std::size_t offset) noexcept {
+        template<class V> FML_HOT_INLINE std::uint64_t object_word_xor(const V& a, const V& b, std::size_t offset) noexcept {
             std::uint64_t x, y;
             std::memcpy(&x, reinterpret_cast<const unsigned char*>(&a) + offset, sizeof(x));
             std::memcpy(&y, reinterpret_cast<const unsigned char*>(&b) + offset, sizeof(y));
             return x ^ y;
         }
-        template<class V> TE_MATH_HOT_INLINE constexpr bool packed_equality(const V& a,const V& b) noexcept {
+        template<class V> FML_HOT_INLINE constexpr bool packed_equality(const V& a,const V& b) noexcept {
             if constexpr(sizeof(V)==2) return std::bit_cast<std::uint16_t>(a)==std::bit_cast<std::uint16_t>(b);
             else if constexpr(sizeof(V)==4) return std::bit_cast<std::uint32_t>(a)==std::bit_cast<std::uint32_t>(b);
             else if constexpr(sizeof(V)==8) return std::bit_cast<std::uint64_t>(a)==std::bit_cast<std::uint64_t>(b);
@@ -312,7 +314,7 @@ namespace te::math {
             }
         }
     }
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr bool operator==(const vec<T, N>& a, const vec<T, N>& b) {
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr bool operator==(const vec<T, N>& a, const vec<T, N>& b) {
         if constexpr (std::integral<T> && N==4 && sizeof(T)<=2 && detail::packed_equality_available<vec<T, N>>) {
             if (!std::is_constant_evaluated()) return detail::packed_equality(a,b);
         }
@@ -325,7 +327,7 @@ namespace te::math {
             return true;
         }
     }
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr T dot(const vec<T, N>& a, const vec<T, N>& b) {
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr T dot(const vec<T, N>& a, const vec<T, N>& b) {
         auto v = a * b;
         if constexpr (N == 2)
             return v.x + v.y;
@@ -340,7 +342,7 @@ namespace te::math {
             return r;
         }
     }
-    template <scalar T> TE_MATH_HOT_INLINE constexpr vec<T, 3> cross(const vec<T, 3>& a, const vec<T, 3>& b) {
+    template <scalar T> FML_HOT_INLINE constexpr vec<T, 3> cross(const vec<T, 3>& a, const vec<T, 3>& b) {
         auto diff = [](T x, T y, T z, T w) {
             return T(detail::arithmetic_operand(x) * detail::arithmetic_operand(y) -
                      detail::arithmetic_operand(z) * detail::arithmetic_operand(w));
@@ -348,18 +350,23 @@ namespace te::math {
         return {diff(a.y, b.z, a.z, b.y), diff(a.z, b.x, a.x, b.z), diff(a.x, b.y, a.y, b.x)};
     }
     template <std::floating_point T, std::size_t N> constexpr bool finite(const vec<T, N>& a) {
-        for (std::size_t i = 0; i < N; ++i)
-            if (!std::isfinite(a[i]))
-                return false;
-        return true;
+        if constexpr (N==4) {
+            return [&]<std::size_t... I>(std::index_sequence<I...>) {
+                return (std::isfinite(a[I]) && ...);
+            }(std::make_index_sequence<N>{});
+        } else {
+            for (std::size_t i=0;i<N;++i)
+                if (!std::isfinite(a[i])) return false;
+            return true;
+        }
     }
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr T length_squared(const vec<T, N>& a) {
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr T length_squared(const vec<T, N>& a) {
         return dot(a, a);
     }
     // A binary64 accumulator represents every square of a finite binary32 exactly,
     // including subnormals. Up to four terms cannot overflow/underflow binary64.
     namespace detail {
-        template <std::size_t N> TE_MATH_HOT_INLINE constexpr double norm2_wide(const vec<float, N>& a) {
+        template <std::size_t N> FML_HOT_INLINE constexpr double norm2_wide(const vec<float, N>& a) {
             if constexpr (N > 4) {
                 double sum = 0;
                 for (std::size_t i = 0; i < N; ++i) {
@@ -386,7 +393,7 @@ namespace te::math {
             }
         }
     }
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N> normalize_unchecked(const vec<T, N>& a) {
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N> normalize_unchecked(const vec<T, N>& a) {
         if constexpr (N == 3) {
             T inv = T(1) / std::sqrt((a.x * a.x + a.y * a.y) + a.z * a.z);
             return {a.x * inv, a.y * inv, a.z * inv};
@@ -420,10 +427,10 @@ namespace te::math {
             return normalize_unchecked(a / m);
         }
     }
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr T length_unchecked(const vec<T, N>& a) {
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr T length_unchecked(const vec<T, N>& a) {
         return std::sqrt(dot(a, a));
     }
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr T length_robust(const vec<T, N>& a) {
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr T length_robust(const vec<T, N>& a) {
         if constexpr (std::same_as<T, float> && std::numeric_limits<float>::is_iec559 &&
                            std::numeric_limits<double>::digits >= 2 * std::numeric_limits<float>::digits &&
                            std::numeric_limits<double>::min_exponent <
@@ -458,10 +465,10 @@ namespace te::math {
             return m * length_unchecked(a / m);
         }
     }
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N> normalize(const vec<T, N>& a) {
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N> normalize(const vec<T, N>& a) {
         return normalize_unchecked(a);
     }
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr T length(const vec<T, N>& a) {
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr T length(const vec<T, N>& a) {
         return length_unchecked(a);
     }
     template <std::floating_point T, std::size_t N> constexpr T distance_robust(const vec<T, N>& a, const vec<T, N>& b) {
@@ -474,14 +481,14 @@ namespace te::math {
         } else
             return length_robust(a - b);
     }
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr T distance(const vec<T, N>& a, const vec<T, N>& b) {
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr T distance(const vec<T, N>& a, const vec<T, N>& b) {
         return length(a - b);
     }
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N> reflect(const vec<T, N>& a, const vec<T, N>& n) {
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N> reflect(const vec<T, N>& a, const vec<T, N>& n) {
         return a - (T(2) * dot(n, a)) * n;
     }
     template <std::floating_point T, std::size_t N>
-    TE_MATH_HOT_INLINE constexpr vec<T, N> mix(const vec<T, N>& a, const vec<T, N>& b, T t) {
+    FML_HOT_INLINE constexpr vec<T, N> mix(const vec<T, N>& a, const vec<T, N>& b, T t) {
         T u = T(1) - t;
         if constexpr (N == 2)
             return {a.x * u + b.x * t, a.y * u + b.y * t};
@@ -497,21 +504,21 @@ namespace te::math {
     struct mat {
     private:
         template <std::size_t J, std::size_t I, scalar U, std::size_t D, std::size_t S>
-        TE_MATH_HOT_INLINE static constexpr T converted_element(const mat<U,D,S>& other) noexcept {
+        FML_HOT_INLINE static constexpr T converted_element(const mat<U,D,S>& other) noexcept {
             if constexpr (J < D && I < S) return static_cast<T>(other[J][I]);
             else return T(J == I);
         }
         template <std::size_t J, scalar U, std::size_t D, std::size_t S, std::size_t... I>
-        TE_MATH_HOT_INLINE static constexpr vec<T,R> converted_column(const mat<U,D,S>& other, std::index_sequence<I...>) noexcept {
+        FML_HOT_INLINE static constexpr vec<T,R> converted_column(const mat<U,D,S>& other, std::index_sequence<I...>) noexcept {
             if constexpr (J < D && R == S) return vec<T,R>(other[J]);
             else return {converted_element<J,I>(other)...};
         }
         template <scalar U, std::size_t D, std::size_t S, std::size_t... J>
-        TE_MATH_HOT_INLINE static constexpr std::array<vec<T,R>,C> converted_small(const mat<U,D,S>& other, std::index_sequence<J...>) noexcept {
+        FML_HOT_INLINE static constexpr std::array<vec<T,R>,C> converted_small(const mat<U,D,S>& other, std::index_sequence<J...>) noexcept {
             return {converted_column<J>(other,std::make_index_sequence<R>{})...};
         }
         template <scalar U, std::size_t D, std::size_t S>
-        TE_MATH_HOT_INLINE static constexpr std::array<vec<T,R>,C> converted_columns(const mat<U,D,S>& other) noexcept {
+        FML_HOT_INLINE static constexpr std::array<vec<T,R>,C> converted_columns(const mat<U,D,S>& other) noexcept {
             if constexpr (C <= 4 && R <= 4) return converted_small(other,std::make_index_sequence<C>{});
             else {
                 std::array<vec<T,R>,C> out{};
@@ -522,14 +529,14 @@ namespace te::math {
             }
         }
         template <std::size_t J, std::size_t... I>
-        TE_MATH_HOT_INLINE static constexpr vec<T,R> diagonal_column(T d, std::index_sequence<I...>) noexcept {
+        FML_HOT_INLINE static constexpr vec<T,R> diagonal_column(T d, std::index_sequence<I...>) noexcept {
             return vec<T,R>{(I == J ? d : T(0))...};
         }
         template <std::size_t... J>
-        TE_MATH_HOT_INLINE static constexpr std::array<vec<T,R>,C> diagonal_small(T d, std::index_sequence<J...>) noexcept {
+        FML_HOT_INLINE static constexpr std::array<vec<T,R>,C> diagonal_small(T d, std::index_sequence<J...>) noexcept {
             return {diagonal_column<J>(d,std::make_index_sequence<R>{})...};
         }
-        TE_MATH_HOT_INLINE static constexpr std::array<vec<T,R>,C> diagonal_columns(T d) noexcept {
+        FML_HOT_INLINE static constexpr std::array<vec<T,R>,C> diagonal_columns(T d) noexcept {
             if constexpr (C <= 4 && R <= 4) return diagonal_small(d,std::make_index_sequence<C>{});
             else {
                 std::array<vec<T,R>,C> out{};
@@ -538,14 +545,14 @@ namespace te::math {
             }
         }
         template <std::size_t J, std::size_t... I>
-        TE_MATH_HOT_INLINE static constexpr vec<T,R> flat_column(const std::array<T,C*R>& a, std::index_sequence<I...>) noexcept {
+        FML_HOT_INLINE static constexpr vec<T,R> flat_column(const std::array<T,C*R>& a, std::index_sequence<I...>) noexcept {
             return vec<T,R>{a[J*R+I]...};
         }
         template <std::size_t... J>
-        TE_MATH_HOT_INLINE static constexpr std::array<vec<T,R>,C> flat_small(const std::array<T,C*R>& a,std::index_sequence<J...>) noexcept {
+        FML_HOT_INLINE static constexpr std::array<vec<T,R>,C> flat_small(const std::array<T,C*R>& a,std::index_sequence<J...>) noexcept {
             return {flat_column<J>(a,std::make_index_sequence<R>{})...};
         }
-        TE_MATH_HOT_INLINE static constexpr std::array<vec<T,R>,C> flat_columns(const std::array<T,C*R>& a) noexcept {
+        FML_HOT_INLINE static constexpr std::array<vec<T,R>,C> flat_columns(const std::array<T,C*R>& a) noexcept {
             if constexpr (C <= 4 && R <= 4) return flat_small(a,std::make_index_sequence<C>{});
             else {
                 std::array<vec<T,R>,C> out{};
@@ -557,29 +564,29 @@ namespace te::math {
     public:
         std::array<vec<T, R>, C> col{};
         constexpr mat() noexcept = default;
-        TE_MATH_HOT_INLINE constexpr explicit mat(T diagonal) noexcept : col(diagonal_columns(diagonal)) {}
+        FML_HOT_INLINE constexpr explicit mat(T diagonal) noexcept : col(diagonal_columns(diagonal)) {}
         constexpr mat(std::array<vec<T, R>, C> columns) noexcept : col(columns) {}
         template <class... V>
             requires(sizeof...(V) == C && (std::same_as<std::remove_cvref_t<V>, vec<T, R>> && ...))
         constexpr mat(V&&... v) noexcept : col{std::forward<V>(v)...} {}
         template <class... U>
             requires(sizeof...(U) == C * R && (std::convertible_to<U, T> && ...))
-        TE_MATH_HOT_INLINE constexpr mat(U... values) noexcept : col(flat_columns(std::array<T,C*R>{static_cast<T>(values)...})) {}
+        FML_HOT_INLINE constexpr mat(U... values) noexcept : col(flat_columns(std::array<T,C*R>{static_cast<T>(values)...})) {}
         template <scalar U, std::size_t D, std::size_t S>
-        TE_MATH_HOT_INLINE constexpr explicit(!std::same_as<T, U> || D < C || S < R)
+        FML_HOT_INLINE constexpr explicit(!std::same_as<T, U> || D < C || S < R)
         mat(const mat<U, D, S>& other) noexcept : col(converted_columns(other)) {}
         template <scalar U, std::size_t D = C, std::size_t S = R>
             requires(D >= 2 && S >= 2)
-        TE_MATH_HOT_INLINE constexpr mat<U, D, S> cast() const noexcept {
+        FML_HOT_INLINE constexpr mat<U, D, S> cast() const noexcept {
             return mat<U, D, S>(*this);
         }
-        TE_MATH_HOT_INLINE constexpr auto& operator[](std::size_t i) {
+        FML_HOT_INLINE constexpr auto& operator[](std::size_t i) {
             return col[i];
         }
-        TE_MATH_HOT_INLINE constexpr const auto& operator[](std::size_t i) const {
+        FML_HOT_INLINE constexpr const auto& operator[](std::size_t i) const {
             return col[i];
         }
-        TE_MATH_HOT_INLINE static constexpr mat identity()
+        FML_HOT_INLINE static constexpr mat identity()
             requires(C == R)
         {
             if constexpr(C==3 || C==4) return mat(T(1));
@@ -599,7 +606,7 @@ namespace te::math {
     namespace detail {
         // Compute each output lane directly, preserving addition order and narrowing.
         template <std::size_t I, bool Balanced, scalar T, std::size_t C, std::size_t R>
-        TE_MATH_HOT_INLINE constexpr T small_column_lane(const mat<T, C, R>& a, const vec<T, C>& b) {
+        FML_HOT_INLINE constexpr T small_column_lane(const mat<T, C, R>& a, const vec<T, C>& b) {
             const T s = sum(product(a[0][I], b[0]), product(a[1][I], b[1]));
             if constexpr (C == 2) return s;
             else if constexpr (C == 3) return sum(s, product(a[2][I], b[2]));
@@ -607,7 +614,7 @@ namespace te::math {
             else return sum(sum(s, product(a[2][I], b[2])), product(a[3][I], b[3]));
         }
         template <bool Balanced, scalar T, std::size_t C, std::size_t R>
-        TE_MATH_HOT_INLINE constexpr vec<T, R> small_column_product(const mat<T, C, R>& a, const vec<T, C>& b) {
+        FML_HOT_INLINE constexpr vec<T, R> small_column_product(const mat<T, C, R>& a, const vec<T, C>& b) {
             static_assert(small_dimension<C> && small_dimension<R>);
             if constexpr (R == 2) return {small_column_lane<0,Balanced>(a,b), small_column_lane<1,Balanced>(a,b)};
             else if constexpr (R == 3) return {small_column_lane<0,Balanced>(a,b), small_column_lane<1,Balanced>(a,b), small_column_lane<2,Balanced>(a,b)};
@@ -615,7 +622,7 @@ namespace te::math {
         }
     }
     template <scalar T, std::size_t C, std::size_t R>
-    TE_MATH_HOT_INLINE constexpr vec<T, R> operator*(const mat<T, C, R>& a, const vec<T, C>& b) {
+    FML_HOT_INLINE constexpr vec<T, R> operator*(const mat<T, C, R>& a, const vec<T, C>& b) {
         if constexpr (!small_dimension<C> || !small_dimension<R>) {
             vec<T, R> dst{};
             for (std::size_t i = 0; i < R; ++i)
@@ -645,7 +652,7 @@ namespace te::math {
         }
     }
     template <scalar T, std::size_t K, std::size_t R, std::size_t C>
-    TE_MATH_HOT_INLINE constexpr mat<T, C, R> operator*(const mat<T, K, R>& a, const mat<T, C, K>& b) {
+    FML_HOT_INLINE constexpr mat<T, C, R> operator*(const mat<T, K, R>& a, const mat<T, C, K>& b) {
         // Measured fixed-size policies. Keep each output lane's accumulation
         // order; avoid creating a full temporary vector for every inner step.
         if constexpr (K >= 3 && K <= 4 && R >= 3 && R <= 4 && C >= 3 && C <= 4) {
@@ -695,10 +702,10 @@ namespace te::math {
         }
         }
     }
-    template <scalar T> TE_MATH_HOT_INLINE constexpr mat<T, 4> operator*(const mat<T, 4>& a, const mat<T, 4>& b) {
+    template <scalar T> FML_HOT_INLINE constexpr mat<T, 4> operator*(const mat<T, 4>& a, const mat<T, 4>& b) {
         return {detail::small_column_product<false>(a,b[0]), detail::small_column_product<false>(a,b[1]), detail::small_column_product<false>(a,b[2]), detail::small_column_product<false>(a,b[3])};
     }
-    template <scalar T, std::size_t C, std::size_t R> TE_MATH_HOT_INLINE constexpr mat<T, R, C> transpose(const mat<T, C, R>& a) {
+    template <scalar T, std::size_t C, std::size_t R> FML_HOT_INLINE constexpr mat<T, R, C> transpose(const mat<T, C, R>& a) {
         if constexpr (small_dimension<C> && small_dimension<R>) {
             return [&]<std::size_t... J>(std::index_sequence<J...>) {
                 return mat<T, R, C>{generate<T, C>([&](auto i) { return a[i][J]; })...};
@@ -722,7 +729,7 @@ namespace te::math {
     }
     namespace detail {
         template <scalar T, std::size_t C, std::size_t R, class F>
-        TE_MATH_HOT_INLINE constexpr mat<T, C, R> map_columns(F f) {
+        FML_HOT_INLINE constexpr mat<T, C, R> map_columns(F f) {
             if constexpr (C == 2) return mat<T,C,R>{f(std::size_t(0)),f(std::size_t(1))};
             else if constexpr (C == 3) return mat<T,C,R>{f(std::size_t(0)),f(std::size_t(1)),f(std::size_t(2))};
             else if constexpr (C == 4) return mat<T,C,R>{f(std::size_t(0)),f(std::size_t(1)),f(std::size_t(2)),f(std::size_t(3))};
@@ -733,21 +740,21 @@ namespace te::math {
             }
         }
     }
-#define TE_MATH_MAT_OP(op) \
+#define FML_MAT_OP(op) \
     template <scalar T, std::size_t C, std::size_t R> \
-    TE_MATH_HOT_INLINE constexpr mat<T, C, R> operator op(const mat<T, C, R>& a, const mat<T, C, R>& b) { \
+    FML_HOT_INLINE constexpr mat<T, C, R> operator op(const mat<T, C, R>& a, const mat<T, C, R>& b) { \
         if constexpr (C == 3 && R == 3) return {a[0] op b[0], a[1] op b[1], a[2] op b[2]}; \
         else return detail::map_columns<T, C, R>([&](auto i){return a[i] op b[i];}); \
     }
-    TE_MATH_MAT_OP(+)
-    TE_MATH_MAT_OP(-)
-#undef TE_MATH_MAT_OP
+    FML_MAT_OP(+)
+    FML_MAT_OP(-)
+#undef FML_MAT_OP
     template <scalar T, std::size_t C, std::size_t R>
-    TE_MATH_HOT_INLINE constexpr mat<T, C, R> operator*(const mat<T, C, R>& a, std::type_identity_t<T> s) {
+    FML_HOT_INLINE constexpr mat<T, C, R> operator*(const mat<T, C, R>& a, std::type_identity_t<T> s) {
         return detail::map_columns<T, C, R>([&](auto i){return a[i] * s;});
     }
     template <scalar T, std::size_t C, std::size_t R>
-    TE_MATH_HOT_INLINE constexpr mat<T, C, R> operator/(const mat<T, C, R>& a, std::type_identity_t<T> s) {
+    FML_HOT_INLINE constexpr mat<T, C, R> operator/(const mat<T, C, R>& a, std::type_identity_t<T> s) {
         return detail::map_columns<T, C, R>([&](auto i){return a[i] / s;});
     }
     template <std::floating_point T, std::size_t N> constexpr std::optional<mat<T, N>> try_inverse(const mat<T, N>& a) {
@@ -811,13 +818,81 @@ namespace te::math {
             }
         return r;
     }
+    // Small checked inverses: instantiate the elimination stages, while retaining
+    // scaled pivot selection, wide arithmetic and both residual checks.
+    namespace detail {
+        template<std::size_t N, class F>
+        FML_HOT_INLINE constexpr void for_indices(F&& f) {
+            [&]<std::size_t... I>(std::index_sequence<I...>) {
+                (static_cast<void>(f(std::integral_constant<std::size_t,I>{})), ...);
+            }(std::make_index_sequence<N>{});
+        }
+    }
+    template <std::floating_point T, std::size_t N> requires (small_dimension<N> && std::same_as<T,double>)
+    constexpr std::optional<mat<T,N>> try_inverse(const mat<T,N>& a) {
+        using W = std::conditional_t<std::same_as<T,float>,double,long double>;
+        std::array<std::array<W,2*N>,N> b{};
+        std::array<W,N> scale{};
+        for (std::size_t i=0;i<N;++i) {
+            for (std::size_t j=0;j<N;++j) {
+                if (!std::isfinite(a[j][i])) return {};
+                b[i][j]=a[j][i];
+                scale[i]=std::max(scale[i],std::abs(b[i][j]));
+            }
+            if (scale[i]==0) return {};
+            b[i][N+i]=1;
+        }
+        const auto step=[&]<std::size_t K>() {
+            std::size_t p=K;
+            W score=std::abs(b[K][K])/scale[K];
+            for (std::size_t i=K+1;i<N;++i) {
+                const W candidate=std::abs(b[i][K])/scale[i];
+                if (candidate>score) {p=i;score=candidate;}
+            }
+            if (score<=W(8*N)*std::numeric_limits<W>::epsilon()) return false;
+            if (p!=K) {
+                // Earlier entries are dead; only swap the active suffix.
+                detail::for_indices<2*N-K>([&](auto j){std::swap(b[p][K+j],b[K][K+j]);});
+                std::swap(scale[p],scale[K]);
+            }
+            const W d=b[K][K];
+            detail::for_indices<2*N-K-1>([&](auto j){b[K][K+1+j]/=d;});
+            detail::for_indices<N>([&](auto i){
+                if constexpr (decltype(i)::value!=K) {
+                    const W f=b[i][K];
+                    detail::for_indices<2*N-K-1>([&](auto j){b[i][K+1+j]-=f*b[K][K+1+j];});
+                }
+            });
+            return true;
+        };
+        if (![&]<std::size_t... K>(std::index_sequence<K...>){return (step.template operator()<K>() && ...);}(std::make_index_sequence<N>{})) return {};
+        mat<T,N> r{};
+        for (std::size_t i=0;i<N;++i)
+            for (std::size_t j=0;j<N;++j) {
+                const W x=b[i][N+j];
+                if (!std::isfinite(x) || std::abs(x)>std::numeric_limits<T>::max()) return {};
+                r[j][i]=T(x);
+            }
+        constexpr W tol=W(32*N)*std::numeric_limits<T>::epsilon();
+        for (std::size_t i=0;i<N;++i)
+            for (std::size_t j=0;j<N;++j) {
+                W z=0,y=0;
+                detail::for_indices<N>([&](auto k){
+                    z+=W(a[k][i])*W(r[j][k]);
+                    y+=W(r[k][i])*W(a[j][k]);
+                });
+                const W target=i==j?W(1):W(0);
+                if (!std::isfinite(z)||!std::isfinite(y)||std::abs(z-target)>tol||std::abs(y-target)>tol) return {};
+            }
+        return r;
+    }
     template <std::floating_point T> struct quat_t {
         T w{1}, x{}, y{}, z{};
         template <std::floating_point U>
         constexpr quat_t<U> cast() const noexcept {
             return {static_cast<U>(w), static_cast<U>(x), static_cast<U>(y), static_cast<U>(z)};
         }
-        TE_MATH_HOT_INLINE constexpr vec<T, 3> xyz() const {
+        FML_HOT_INLINE constexpr vec<T, 3> xyz() const {
             return {x, y, z};
         }
     };
@@ -826,14 +901,14 @@ namespace te::math {
     using quatf = quat_t<float>;
     using quatd = quat_t<double>;
     using quatld = quat_t<long double>;
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr quat_t<T> operator*(quat_t<T> a, quat_t<T> b) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr quat_t<T> operator*(quat_t<T> a, quat_t<T> b) {
         return {a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z, a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
                 a.w * b.y + a.y * b.w + a.z * b.x - a.x * b.z, a.w * b.z + a.z * b.w + a.x * b.y - a.y * b.x};
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr quat_t<T> conjugate(quat_t<T> a) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr quat_t<T> conjugate(quat_t<T> a) {
         return {a.w, -a.x, -a.y, -a.z};
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr vec<T, 3> rotate_unit(const quat_t<T>& q, const vec<T, 3>& v) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr vec<T, 3> rotate_unit(const quat_t<T>& q, const vec<T, 3>& v) {
         auto u = q.xyz();
         auto uv = cross(u, v);
         return v + (uv * q.w + cross(u, uv)) * T(2);
@@ -847,7 +922,7 @@ namespace te::math {
     namespace detail {
         // FP32 products are exactly representable in FP64. Use the wider sum only
         // near the sign boundary; this protects shortest-arc selection at normal ranges.
-        template <std::floating_point T> TE_MATH_HOT_INLINE constexpr T rotation_dot(quat_t<T> a, quat_t<T> b) {
+        template <std::floating_point T> FML_HOT_INLINE constexpr T rotation_dot(quat_t<T> a, quat_t<T> b) {
             T d = dot(vec<T, 4>{a.w, a.x, a.y, a.z}, vec<T, 4>{b.w, b.x, b.y, b.z});
             if constexpr (std::same_as<T, float>) {
                 if (std::abs(d) < T(8) * std::numeric_limits<T>::epsilon())
@@ -856,7 +931,7 @@ namespace te::math {
             return d;
         }
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr quat_t<T> slerp_unit(quat_t<T> a, quat_t<T> b, T t) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr quat_t<T> slerp_unit(quat_t<T> a, quat_t<T> b, T t) {
         vec<T, 4> x{a.w, a.x, a.y, a.z}, y{b.w, b.x, b.y, b.z};
         T d = detail::rotation_dot(a, b);
         if (d < 0) {
@@ -897,7 +972,7 @@ namespace te::math {
     }
 }
 
-namespace te::math {
+namespace fml {
 #define TM_UNARY(fn, expr)                                                                                             \
     template <std::floating_point T, std::size_t N> constexpr vec<T, N> fn(const vec<T, N>& a) {                              \
         return generate<T, N>([&](auto i) { return (expr); });                                                         \
@@ -951,50 +1026,50 @@ namespace te::math {
                                     TM_BINARY(min, std::min(a[i], b[i])) TM_BINARY(max, std::max(a[i], b[i]))
 #undef TM_BINARY
                                         template <std::floating_point T, std::size_t N>
-                                        TE_MATH_HOT_INLINE constexpr vec<T, N> pow(const vec<T, N>& a, const vec<T, N>& b) {
+                                        FML_HOT_INLINE constexpr vec<T, N> pow(const vec<T, N>& a, const vec<T, N>& b) {
         return generate<T, N>([&](auto i) { return std::pow(a[i], b[i]); });
     }
     template <std::floating_point T, std::size_t N> constexpr vec<T, N> atan2(const vec<T, N>& a, const vec<T, N>& b) {
         return generate<T, N>([&](auto i) { return std::atan2(a[i], b[i]); });
     }
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N> clamp(const vec<T, N>& a, T l, T h) {
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N> clamp(const vec<T, N>& a, T l, T h) {
         assert(!(h < l));
         if constexpr (small_dimension<N>)
             return min(max(a, vec<T, N>(l)), vec<T, N>(h));
         else
             return generate<T, N>([&](auto i) { return std::clamp(a[i], l, h); });
     }
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N> saturate(const vec<T, N>& a) {
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N> saturate(const vec<T, N>& a) {
         return clamp(a, T(0), T(1));
     }
     template <std::floating_point T, std::size_t N> constexpr vec<T, N> mix_robust(const vec<T, N>& a, const vec<T, N>& b, T t) {
         return generate<T, N>([&](auto i) { return std::lerp(a[i], b[i], t); });
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr T smoothstep(T a, T b, T x) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr T smoothstep(T a, T b, T x) {
         T t = std::clamp((x - a) / (b - a), T(0), T(1));
         return t * t * (T(3) - T(2) * t);
     }
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N> refract_unit(const vec<T, N>& i, const vec<T, N>& n, T eta) {
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N> refract_unit(const vec<T, N>& i, const vec<T, N>& n, T eta) {
         T d = dot(n, i), k = 1 - eta * eta * (1 - d * d);
         return k < 0 ? vec<T, N>{} : eta * i - (eta * d + std::sqrt(k)) * n;
     }
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr T distance_squared(const vec<T, N>& a, const vec<T, N>& b) {
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr T distance_squared(const vec<T, N>& a, const vec<T, N>& b) {
         const auto d = a - b;
         return dot(d, d);
     }
     template <std::floating_point T, std::size_t N>
-    TE_MATH_HOT_INLINE constexpr vec<T, N> faceforward(const vec<T, N>& n, const vec<T, N>& i, const vec<T, N>& nr) {
+    FML_HOT_INLINE constexpr vec<T, N> faceforward(const vec<T, N>& n, const vec<T, N>& i, const vec<T, N>& nr) {
         return dot(nr, i) < 0 ? n : -n;
     }
     namespace detail {
         enum class assign_op { minus,times };
         template <assign_op Op, scalar T>
-        TE_MATH_HOT_INLINE constexpr T assign_lane(T a,T b) {
+        FML_HOT_INLINE constexpr T assign_lane(T a,T b) {
             if constexpr (Op==assign_op::minus) return T(arithmetic_operand(a)-arithmetic_operand(b));
             else return T(arithmetic_operand(a)*arithmetic_operand(b));
         }
         template <assign_op Op, scalar T,std::size_t N>
-        TE_MATH_HOT_INLINE constexpr vec<T,N>& assign_lanes(vec<T,N>& a,const vec<T,N>& b) {
+        FML_HOT_INLINE constexpr vec<T,N>& assign_lanes(vec<T,N>& a,const vec<T,N>& b) {
             if constexpr (N<=4) {
                 a.x=assign_lane<Op>(a.x,b.x);a.y=assign_lane<Op>(a.y,b.y);
                 if constexpr(N>=3) a.z=assign_lane<Op>(a.z,b.z);
@@ -1003,7 +1078,7 @@ namespace te::math {
             return a;
         }
         template <assign_op Op, scalar T,std::size_t N>
-        TE_MATH_HOT_INLINE constexpr vec<T,N>& assign_lanes(vec<T,N>& a,std::type_identity_t<T> b) {
+        FML_HOT_INLINE constexpr vec<T,N>& assign_lanes(vec<T,N>& a,std::type_identity_t<T> b) {
             if constexpr (N<=4) {
                 a.x=assign_lane<Op>(a.x,b);a.y=assign_lane<Op>(a.y,b);
                 if constexpr(N>=3) a.z=assign_lane<Op>(a.z,b);
@@ -1012,7 +1087,7 @@ namespace te::math {
             return a;
         }
     }
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N>& operator+=(vec<T, N>& a, vec<T, N> b) {
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N>& operator+=(vec<T, N>& a, vec<T, N> b) {
         if constexpr (N <= 4) {
             a.x = detail::sum(a.x,b.x);
             a.y = detail::sum(a.y,b.y);
@@ -1021,43 +1096,43 @@ namespace te::math {
         } else for (std::size_t i=0;i<N;++i) a[i]=detail::sum(a[i],b[i]);
         return a;
     }
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N>& operator-=(vec<T, N>& a, vec<T, N> b) {
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N>& operator-=(vec<T, N>& a, vec<T, N> b) {
         if constexpr (N == 4 && sizeof(T) <= 4) return detail::assign_lanes<detail::assign_op::minus>(a,b);
         else return a = a - b;
     }
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N>& operator*=(vec<T, N>& a, std::type_identity_t<T> b) {
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N>& operator*=(vec<T, N>& a, std::type_identity_t<T> b) {
         if constexpr (N <= 4 && std::signed_integral<T> && sizeof(T) <= 2) return detail::assign_lanes<detail::assign_op::times>(a,b);
         else return a = a * b;
     }
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N>& operator/=(vec<T, N>& a, std::type_identity_t<T> b) {
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N>& operator/=(vec<T, N>& a, std::type_identity_t<T> b) {
         return a = a / b;
     }
     namespace detail {
         template <scalar T, std::size_t R>
-        TE_MATH_HOT_INLINE constexpr T row_product_lane(const vec<T,R>& a, const vec<T,R>& b) {
+        FML_HOT_INLINE constexpr T row_product_lane(const vec<T,R>& a, const vec<T,R>& b) {
             if constexpr (R == 2) return sum(product(a.x,b.x),product(a.y,b.y));
             else if constexpr (R == 3) return sum(sum(product(a.x,b.x),product(a.y,b.y)),product(a.z,b.z));
             else if constexpr (R == 4) return sum(sum(product(a.x,b.x),product(a.y,b.y)),sum(product(a.z,b.z),product(a.w,b.w)));
             else return dot(a,b);
         }
         template <std::size_t J, scalar T, std::size_t C, std::size_t R, std::size_t... I>
-        TE_MATH_HOT_INLINE constexpr vec<T,R> outer_col(const vec<T,R>& a, const vec<T,C>& b, std::index_sequence<I...>) {
+        FML_HOT_INLINE constexpr vec<T,R> outer_col(const vec<T,R>& a, const vec<T,C>& b, std::index_sequence<I...>) {
             return {product(a[I],b[J])...};
         }
         template <scalar T, std::size_t C, std::size_t R, std::size_t... J>
-        TE_MATH_HOT_INLINE constexpr mat<T,C,R> outer_small(const vec<T,R>& a,const vec<T,C>& b,std::index_sequence<J...>) {
+        FML_HOT_INLINE constexpr mat<T,C,R> outer_small(const vec<T,R>& a,const vec<T,C>& b,std::index_sequence<J...>) {
             return {outer_col<J>(a,b,std::make_index_sequence<R>{})...};
         }
     }
     template <scalar T, std::size_t C, std::size_t R>
-    TE_MATH_HOT_INLINE constexpr vec<T, C> operator*(vec<T, R> a, const mat<T, C, R>& b) {
+    FML_HOT_INLINE constexpr vec<T, C> operator*(vec<T, R> a, const mat<T, C, R>& b) {
 
         if constexpr (C == 2) return {detail::row_product_lane(a,b[0]),detail::row_product_lane(a,b[1])};
         else if constexpr (C == 3) return {detail::row_product_lane(a,b[0]),detail::row_product_lane(a,b[1]),detail::row_product_lane(a,b[2])};
         else if constexpr (C == 4) return {detail::row_product_lane(a,b[0]),detail::row_product_lane(a,b[1]),detail::row_product_lane(a,b[2]),detail::row_product_lane(a,b[3])};
         else return generate<T, C>([&](auto i) { return dot(a, b[i]); });
     }
-    template <scalar T, std::size_t C, std::size_t R> TE_MATH_HOT_INLINE constexpr mat<T, C, R> outer_product(vec<T, R> a, vec<T, C> b) {
+    template <scalar T, std::size_t C, std::size_t R> FML_HOT_INLINE constexpr mat<T, C, R> outer_product(vec<T, R> a, vec<T, C> b) {
         // Preserve the compact loop for two-row matrices. Three-/four-row
         // products benefit from direct construction, particularly narrow lanes.
         if constexpr (C==3 && R==4 && std::integral<T> && sizeof(T)==8)
@@ -1072,7 +1147,7 @@ namespace te::math {
         }
     }
     template <scalar T, std::size_t C, std::size_t R>
-    TE_MATH_HOT_INLINE constexpr bool operator==(const mat<T, C, R>& a, const mat<T, C, R>& b) {
+    FML_HOT_INLINE constexpr bool operator==(const mat<T, C, R>& a, const mat<T, C, R>& b) {
         if constexpr (std::integral<T> && (((C==2 && R==4) || (C==4 && R==2)) && sizeof(T)==1 || (C==4 && R==3 && sizeof(T)==2)) && detail::packed_equality_available<mat<T, C, R>>) {
             if (!std::is_constant_evaluated()) return detail::packed_equality(a,b);
         }
@@ -1154,7 +1229,7 @@ namespace te::math {
             return {r, b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06};
         }
         // 4x4 adjugate: reuse twelve 2x2 minors for the determinant and inverse; one reciprocal.
-        template <bool Inverse, std::floating_point T> TE_MATH_HOT_INLINE constexpr auto cofactor4(const mat<T, 4>& a) {
+        template <bool Inverse, std::floating_point T> FML_HOT_INLINE constexpr auto cofactor4(const mat<T, 4>& a) {
             T a00 = a[0][0], a01 = a[0][1], a02 = a[0][2], a03 = a[0][3], a10 = a[1][0], a11 = a[1][1], a12 = a[1][2],
               a13 = a[1][3], a20 = a[2][0], a21 = a[2][1], a22 = a[2][2], a23 = a[2][3], a30 = a[3][0], a31 = a[3][1],
               a32 = a[3][2], a33 = a[3][3];
@@ -1179,7 +1254,7 @@ namespace te::math {
             }
         }
     }
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr T determinant(const mat<T, N>& a) {
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr T determinant(const mat<T, N>& a) {
         if constexpr (N == 2)
             return a[0][0] * a[1][1] - a[1][0] * a[0][1];
         else if constexpr (N == 3)
@@ -1231,10 +1306,10 @@ namespace te::math {
                             vec<T,4>{-dot(b,t),dot(a,t),-dot(d,s),dot(c,s)}} * inv;
         }
         // 2x2-block adjugate: factor products without requiring invertible subblocks.
-        template <std::floating_point T> TE_MATH_HOT_INLINE constexpr mat<T,2> adj2_block(const mat<T,2>& m) {
+        template <std::floating_point T> FML_HOT_INLINE constexpr mat<T,2> adj2_block(const mat<T,2>& m) {
             return {vec<T,2>{m[1].y,-m[0].y},vec<T,2>{-m[1].x,m[0].x}};
         }
-        template <std::floating_point T> TE_MATH_HOT_INLINE constexpr mat<T,4> inverse4_block(const mat<T,4>& m) {
+        template <std::floating_point T> FML_HOT_INLINE constexpr mat<T,4> inverse4_block(const mat<T,4>& m) {
             using V=vec<T,2>; using M=mat<T,2>;
             const M a{V{m[0].x,m[0].y},V{m[1].x,m[1].y}}, b{V{m[2].x,m[2].y},V{m[3].x,m[3].y}},
                     c{V{m[0].z,m[0].w},V{m[1].z,m[1].w}}, d{V{m[2].z,m[2].w},V{m[3].z,m[3].w}};
@@ -1247,7 +1322,7 @@ namespace te::math {
             return {vec<T,4>{x[0].x,x[0].y,z[0].x,z[0].y}*inv,vec<T,4>{x[1].x,x[1].y,z[1].x,z[1].y}*inv,vec<T,4>{y[0].x,y[0].y,w[0].x,w[0].y}*inv,vec<T,4>{y[1].x,y[1].y,w[1].x,w[1].y}*inv};
         }
         // 3x3 adjugate: share cofactors with the determinant and scale by one reciprocal.
-        template <std::floating_point T> TE_MATH_HOT_INLINE constexpr auto inverse3(const mat<T, 3>& a) {
+        template <std::floating_point T> FML_HOT_INLINE constexpr auto inverse3(const mat<T, 3>& a) {
             const T a00 = a[0].x, a01 = a[0].y, a02 = a[0].z;
             const T a10 = a[1].x, a11 = a[1].y, a12 = a[1].z;
             const T a20 = a[2].x, a21 = a[2].y, a22 = a[2].z;
@@ -1262,7 +1337,7 @@ namespace te::math {
                                        (a00 * a11 - a10 * a01) * r}};
         }
     }
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr mat<T, N> inverse_unchecked(const mat<T, N>& a) {
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr mat<T, N> inverse_unchecked(const mat<T, N>& a) {
         if constexpr (N == 4) {
             return detail::inverse4_block(a);
         } else if constexpr (N == 3) {
@@ -1304,38 +1379,38 @@ namespace te::math {
             return r;
         }
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr quat_t<T> operator+(quat_t<T> a, quat_t<T> b) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr quat_t<T> operator+(quat_t<T> a, quat_t<T> b) {
         return {a.w + b.w, a.x + b.x, a.y + b.y, a.z + b.z};
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr quat_t<T> operator-(quat_t<T> a, quat_t<T> b) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr quat_t<T> operator-(quat_t<T> a, quat_t<T> b) {
         return {a.w - b.w, a.x - b.x, a.y - b.y, a.z - b.z};
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr quat_t<T> operator*(quat_t<T> a, std::type_identity_t<T> b) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr quat_t<T> operator*(quat_t<T> a, std::type_identity_t<T> b) {
         return {a.w * b, a.x * b, a.y * b, a.z * b};
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr quat_t<T> operator*(std::type_identity_t<T> b, quat_t<T> a) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr quat_t<T> operator*(std::type_identity_t<T> b, quat_t<T> a) {
         return a * b;
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr quat_t<T> operator/(quat_t<T> a, std::type_identity_t<T> b) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr quat_t<T> operator/(quat_t<T> a, std::type_identity_t<T> b) {
         return {a.w / b, a.x / b, a.y / b, a.z / b};
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr T dot(quat_t<T> a, quat_t<T> b) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr T dot(quat_t<T> a, quat_t<T> b) {
         return (a.w*b.w+a.x*b.x)+(a.y*b.y+a.z*b.z);
     }
     template <std::floating_point T> constexpr quat_t<T> inverse_unchecked(quat_t<T> q) {
         return conjugate(q) * (T(1) / dot(q, q));
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr vec<T, 3> operator*(const quat_t<T>& q, const vec<T, 3>& v) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr vec<T, 3> operator*(const quat_t<T>& q, const vec<T, 3>& v) {
         return rotate_unit(q, v);
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr quat_t<T> exp(quat_t<T> q) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr quat_t<T> exp(quat_t<T> q) {
         T r = length_robust(q.xyz()), e = std::exp(q.w);
         if (r == 0)
             return {e, 0, 0, 0};
         T k = e * (std::sin(r) / r);
         return {e * std::cos(r), q.x * k, q.y * k, q.z * k};
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr quat_t<T> log(quat_t<T> q) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr quat_t<T> log(quat_t<T> q) {
         const T r = length_robust(q.xyz());
         if (r == 0) {
             if (q.w < 0)
@@ -1347,7 +1422,7 @@ namespace te::math {
         auto v = (q.xyz() / r) * angle;
         return {std::log(m), v.x, v.y, v.z};
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr quat_t<T> pow(quat_t<T> q, std::type_identity_t<T> p) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr quat_t<T> pow(quat_t<T> q, std::type_identity_t<T> p) {
         if (p == 0)
             return {};
         if (p == 1)
@@ -1394,7 +1469,7 @@ namespace te::math {
         T h = angle / T(2), s = std::sin(h);
         return {std::cos(h), axis.x * s, axis.y * s, axis.z * s};
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr mat<T, 3> mat3_cast_unit(quat_t<T> q) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr mat<T, 3> mat3_cast_unit(quat_t<T> q) {
         // Double the three imaginary components once; reuse their products in all nine entries.
         const T x2=q.x+q.x,y2=q.y+q.y,z2=q.z+q.z;
         const T xx=q.x*x2,yy=q.y*y2,zz=q.z*z2,xy=q.x*y2,xz=q.x*z2,
@@ -1439,7 +1514,7 @@ namespace te::math {
         constexpr vec<T, 3> direction(vec<T, 3> p) const {
             return linear * p;
         }
-        TE_MATH_HOT_INLINE constexpr affine3 operator*(const affine3& b) const {
+        FML_HOT_INLINE constexpr affine3 operator*(const affine3& b) const {
             return {linear * b.linear, point(b.translation)};
         }
     };
@@ -1488,7 +1563,7 @@ namespace te::math {
 
 }
 
-namespace te::math::colors::detail {
+namespace fml::colors::detail {
     inline constexpr double srgb_encoded_threshold = 0.04045;
     inline constexpr double srgb_linear_threshold = 0.0031308;
     inline constexpr double srgb_linear_scale = 12.92;
@@ -1534,7 +1609,7 @@ namespace te::math::colors::detail {
     };
 }
 
-namespace te::math::colors {
+namespace fml::colors {
     using rgb = vec3<>;
     using rgba = vec4<>;
     template <std::floating_point T> constexpr T srgb_to_linear(T x) {
@@ -1687,7 +1762,7 @@ namespace te::math::colors {
     }
 }
 
-namespace te::math::colors {
+namespace fml::colors {
     template <std::floating_point T> constexpr vec<T, 3> xyz_to_lab(vec<T, 3> c) {
         constexpr T e = T(216) / T(24389), k = T(24389) / T(27);
         auto f = [&](T v) { return v > e ? std::cbrt(v) : (k * v + 16) / 116; };
@@ -1718,7 +1793,7 @@ namespace te::math::colors {
     }
 }
 
-namespace te::math {
+namespace fml {
     using color = vec<float, 4>;
     using colors::srgb_to_linear;
     using colors::srgb_to_linear_extended;
@@ -1782,7 +1857,7 @@ namespace te::math {
     inline constexpr color red{1, 0, 0, 1}, green{0, 1, 0, 1}, blue{0, 0, 1, 1};
 }
 
-namespace te::math {
+namespace fml {
     template <class> struct vector_traits;
     template <scalar T, std::size_t N> struct vector_traits<vec<T, N>> {
         using value_type = T;
@@ -1865,7 +1940,7 @@ namespace te::math {
 #define TM_INT_OP(op)                                                                                                  \
     template <std::integral T, std::size_t N>                                                                          \
         requires scalar<T>                                                                                             \
-    TE_MATH_HOT_INLINE constexpr vec<T, N> operator op(const vec<T, N>& a, const vec<T, N>& b) {                                                        \
+    FML_HOT_INLINE constexpr vec<T, N> operator op(const vec<T, N>& a, const vec<T, N>& b) {                                                        \
         return generate<T, N>([&](auto i) { return a[i] op b[i]; });                                                   \
     }
             TM_INT_OP(%) TM_INT_OP(&) TM_INT_OP(|) TM_INT_OP(^)
@@ -1875,11 +1950,11 @@ namespace te::math {
     constexpr vec<T, N> popcount(const vec<T, N>& a) {
         return generate<T, N>([&](auto i) { return std::popcount(a[i]); });
     }
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N>& operator*=(vec<T, N>& a, vec<T, N> b) {
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N>& operator*=(vec<T, N>& a, vec<T, N> b) {
         if constexpr (N <= 4 && ((std::signed_integral<T> && sizeof(T) <= 2) || (N == 4 && sizeof(T) <= 4))) return detail::assign_lanes<detail::assign_op::times>(a,b);
         else return a = a * b;
     }
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N>& operator/=(vec<T, N>& a, vec<T, N> b) {
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N>& operator/=(vec<T, N>& a, vec<T, N> b) {
         return a = a / b;
     }
     template <std::floating_point T, std::size_t N> constexpr vec<T, N> fma(const vec<T, N>& a, const vec<T, N>& b, const vec<T, N>& c) {
@@ -1892,10 +1967,10 @@ namespace te::math {
         return generate<T, N>([&](auto i) { return x[i] < edge[i] ? T(0) : T(1); });
     }
     template <std::floating_point T, std::size_t N>
-    TE_MATH_HOT_INLINE constexpr vec<T, N> smoothstep(const vec<T, N>& a, const vec<T, N>& b, const vec<T, N>& x) {
+    FML_HOT_INLINE constexpr vec<T, N> smoothstep(const vec<T, N>& a, const vec<T, N>& b, const vec<T, N>& x) {
         return generate<T, N>([&](auto i) { return smoothstep(a[i], b[i], x[i]); });
     }
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N> mix(const vec<T, N>& a, const vec<T, N>& b, const vec<T, N>& x) {
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N> mix(const vec<T, N>& a, const vec<T, N>& b, const vec<T, N>& x) {
         return a * (T(1) - x) + b * x;
     }
     template <std::floating_point T, std::size_t N> constexpr T angle_unit(const vec<T, N>& a, const vec<T, N>& b) {
@@ -1917,22 +1992,22 @@ namespace te::math {
             return T(W(2) * std::atan2(length_robust(x - y), length_robust(x + y)));
     }
     template <scalar T, std::size_t C, std::size_t R>
-    TE_MATH_HOT_INLINE constexpr mat<T, C, R> matrix_comp_mult(const mat<T, C, R>& a, const mat<T, C, R>& b) {
+    FML_HOT_INLINE constexpr mat<T, C, R> matrix_comp_mult(const mat<T, C, R>& a, const mat<T, C, R>& b) {
         return detail::map_columns<T, C, R>([&](auto i){return a[i] * b[i];});
     }
     template <scalar T, std::size_t C, std::size_t R>
-    TE_MATH_HOT_INLINE constexpr mat<T, C, R> operator*(std::type_identity_t<T> s, const mat<T, C, R>& a) {
+    FML_HOT_INLINE constexpr mat<T, C, R> operator*(std::type_identity_t<T> s, const mat<T, C, R>& a) {
         return a * s;
     }
-    template <scalar T, std::size_t C, std::size_t R> TE_MATH_HOT_INLINE constexpr mat<T, C, R> operator-(const mat<T, C, R>& a) {
+    template <scalar T, std::size_t C, std::size_t R> FML_HOT_INLINE constexpr mat<T, C, R> operator-(const mat<T, C, R>& a) {
         if constexpr (C == 3 && R == 4) return {-a[0], -a[1], -a[2]};
         else return detail::map_columns<T, C, R>([&](auto i){return -a[i];});
     }
     template <std::floating_point T, std::size_t N>
-    TE_MATH_HOT_INLINE constexpr mat<T, N> operator/(const mat<T, N>& a, const mat<T, N>& b) {
+    FML_HOT_INLINE constexpr mat<T, N> operator/(const mat<T, N>& a, const mat<T, N>& b) {
         return a * inverse_unchecked(b);
     }
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr T trace(const mat<T, N>& a) {
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr T trace(const mat<T, N>& a) {
         T r = 0;
         for (std::size_t i = 0; i < N; ++i)
             r += a[i][i];
@@ -1959,14 +2034,18 @@ namespace te::math {
         return {(m[0].y-m[1].x)/s, (m[2].x+m[0].z)/s, (m[2].y+m[1].z)/s, s/4};
     }
     template <std::floating_point T> constexpr mat<T, 4> translation_matrix(vec<T, 3> p) {
-        return {vec<T,4>{1,0,0,0},vec<T,4>{0,1,0,0},
-                vec<T,4>{0,0,1,0},vec<T,4>{p,T(1)}};
+        if constexpr (std::same_as<T,double>) {
+            return mat<T,4>{1,0,0,0, 0,1,0,0, 0,0,1,0, p.x,p.y,p.z,1};
+        } else {
+            return {vec<T,4>{1,0,0,0},vec<T,4>{0,1,0,0},
+                    vec<T,4>{0,0,1,0},vec<T,4>{p,T(1)}};
+        }
     }
     template <std::floating_point T> constexpr mat<T, 4> scale_matrix(vec<T, 3> s) {
         return {vec<T,4>{s.x,0,0,0},vec<T,4>{0,s.y,0,0},
                 vec<T,4>{0,0,s.z,0},vec<T,4>{0,0,0,1}};
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr mat<T, 4> orthographic_rh_zo(T l, T r, T b, T t, T n, T f) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr mat<T, 4> orthographic_rh_zo(T l, T r, T b, T t, T n, T f) {
         return mat<T,4>{vec<T,4>{T(2)/(r-l),0,0,0},vec<T,4>{0,T(2)/(t-b),0,0},
                         vec<T,4>{0,0,T(1)/(n-f),0},vec<T,4>{-(r+l)/(r-l),-(t+b)/(t-b),n/(n-f),1}};
     }
@@ -1985,7 +2064,7 @@ namespace te::math {
         constexpr vec<T, 3> point(vec<T, 3> p) const {
             return rotate_unit(rotation, p) + translation;
         }
-        TE_MATH_HOT_INLINE constexpr rigid_transform operator*(const rigid_transform& b) const {
+        FML_HOT_INLINE constexpr rigid_transform operator*(const rigid_transform& b) const {
             return {rotation * b.rotation, point(b.translation)};
         }
         constexpr rigid_transform inverse() const {
@@ -2038,14 +2117,14 @@ namespace te::math {
     }
     template <class T>
         requires std::floating_point<T>
-    TE_MATH_FLATTEN
+    FML_FLATTEN
     constexpr bool transform_points(std::span<const vec<T, 3>> in, std::span<vec<T, 3>> out, const affine3<T>& m) {
         return transform_batch(in, out, [&](auto v) { return m.point(v); });
     }
 }
 
-namespace te::math {
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr mat<T, N> inverse(const mat<T, N>& a) {
+namespace fml {
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr mat<T, N> inverse(const mat<T, N>& a) {
         return inverse_unchecked(a);
     }
     template <std::floating_point T, std::size_t N>
@@ -2094,27 +2173,27 @@ namespace te::math {
     template <std::floating_point T> constexpr quat_t<T> inverse(quat_t<T> q) {
         return inverse_unchecked(q);
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr T length(quat_t<T> q) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr T length(quat_t<T> q) {
         return std::sqrt(dot(q, q));
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr quat_t<T> normalize(quat_t<T> q) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr quat_t<T> normalize(quat_t<T> q) {
         const T inv = T(1) / std::sqrt((q.w*q.w + q.x*q.x) + (q.y*q.y + q.z*q.z));
         return {q.w*inv, q.x*inv, q.y*inv, q.z*inv};
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr quat_t<T> slerp(quat_t<T> a, quat_t<T> b, T t) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr quat_t<T> slerp(quat_t<T> a, quat_t<T> b, T t) {
         return slerp_unit(a, b, t);
     }
     template <std::floating_point T> constexpr bool operator==(quat_t<T> a, quat_t<T> b) {
         return a.w == b.w && a.x == b.x && a.y == b.y && a.z == b.z;
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr quat_t<T> operator-(quat_t<T> a) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr quat_t<T> operator-(quat_t<T> a) {
         return {-a.w, -a.x, -a.y, -a.z};
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr vec<T, 4> operator*(const quat_t<T>& q, const vec<T, 4>& v) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr vec<T, 4> operator*(const quat_t<T>& q, const vec<T, 4>& v) {
         auto r = rotate_unit(q, vec<T, 3>{v.x, v.y, v.z});
         return {r.x, r.y, r.z, v.w};
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr mat<T, 4> mat4_cast_unit(quat_t<T> q) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr mat<T, 4> mat4_cast_unit(quat_t<T> q) {
         const auto m = mat3_cast_unit(q);
         return {vec<T, 4>{m[0], T(0)}, vec<T, 4>{m[1], T(0)},
                 vec<T, 4>{m[2], T(0)}, vec<T, 4>{0, 0, 0, 1}};
@@ -2153,7 +2232,7 @@ namespace te::math {
     static_assert(sizeof(gpu_vec3_f32) == 16 && sizeof(gpu_mat3_f32) == 48);
 }
 
-namespace te::math {
+namespace fml {
     using mat2f = mat<float, 2>;
     using mat2d = mat<double, 2>;
     using mat2b = mat<std::int8_t, 2>;
@@ -2292,7 +2371,7 @@ namespace te::math {
     template <std::floating_point T> constexpr T degrees(T r) {
         return r * (T(180) / std::numbers::pi_v<T>);
     }
-    template <scalar T> TE_MATH_HOT_INLINE constexpr T saturate(T x) {
+    template <scalar T> FML_HOT_INLINE constexpr T saturate(T x) {
         return std::clamp(x, T(0), T(1));
     }
     template <std::floating_point T> constexpr T fract(T x) {
@@ -2301,7 +2380,7 @@ namespace te::math {
     template <std::floating_point T> constexpr T mod(T x, T y) {
         return x - y * std::floor(x / y);
     }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr T mix(T a, T b, T t) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr T mix(T a, T b, T t) {
         return a * (T(1) - t) + b * t;
     }
     template <std::floating_point T, std::size_t N> constexpr vec<T, N> normalize_or(const vec<T, N>& v, const vec<T, N>& fallback) {
@@ -2381,38 +2460,49 @@ namespace te::math {
     }
 }
 
-namespace te::math {
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr std::array<T, N> to_array(const vec<T, N>& v) noexcept {
-        std::array<T, N> out{};
-        for (std::size_t i = 0; i < N; ++i)
-            out[i] = v[i];
-        return out;
+namespace fml {
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr std::array<T, N> to_array(const vec<T, N>& v) noexcept {
+        if constexpr (small_dimension<N>) {
+            return [&]<std::size_t... I>(std::index_sequence<I...>) {
+                return std::array<T,N>{v[I]...};
+            }(std::make_index_sequence<N>{});
+        } else return v.values;
     }
     template <scalar T, std::size_t N>
         requires(N >= 2)
-    TE_MATH_HOT_INLINE constexpr vec<T, N> from_array(const std::array<T, N>& a) noexcept {
+    FML_HOT_INLINE constexpr vec<T, N> from_array(const std::array<T, N>& a) noexcept {
         return vec<T, N>(a);
     }
     template <scalar T, std::size_t C, std::size_t R>
-    TE_MATH_HOT_INLINE constexpr std::array<T, C * R> to_array(const mat<T, C, R>& m) noexcept {
-        std::array<T, C * R> out{};
-        for (std::size_t c = 0; c < C; ++c)
-            for (std::size_t r = 0; r < R; ++r)
-                out[c * R + r] = m[c][r];
-        return out;
+    FML_HOT_INLINE constexpr std::array<T, C * R> to_array(const mat<T, C, R>& m) noexcept {
+        if constexpr (small_dimension<C> && small_dimension<R>) {
+            return [&]<std::size_t... I>(std::index_sequence<I...>) {
+                return std::array<T,C*R>{m[I/R][I%R]...};
+            }(std::make_index_sequence<C*R>{});
+        } else {
+            std::array<T,C*R> out{};
+            for (std::size_t c=0;c<C;++c)
+                for (std::size_t r=0;r<R;++r) out[c*R+r]=m[c][r];
+            return out;
+        }
     }
     template <scalar T, std::size_t C, std::size_t R = C>
     constexpr mat<T, C, R> matrix_from_array(const std::array<T, C * R>& a) noexcept {
-        mat<T, C, R> out{};
-        for (std::size_t c = 0; c < C; ++c)
-            for (std::size_t r = 0; r < R; ++r)
-                out[c][r] = a[c * R + r];
-        return out;
+        if constexpr (small_dimension<C> && small_dimension<R>) {
+            return [&]<std::size_t... I>(std::index_sequence<I...>) {
+                return mat<T,C,R>{a[I]...};
+            }(std::make_index_sequence<C*R>{});
+        } else {
+            mat<T,C,R> out{};
+            for (std::size_t c=0;c<C;++c)
+                for (std::size_t r=0;r<R;++r) out[c][r]=a[c*R+r];
+            return out;
+        }
     }
 
 }
 
-namespace te::math {
+namespace fml {
     template <class T, std::size_t N>
         requires(scalar<std::remove_const_t<T>> && N >= 2)
     struct soa_view {
@@ -2492,7 +2582,7 @@ namespace te::math {
     }
 }
 
-namespace te::math {
+namespace fml {
 #define TM_COMPONENT(fn)                                                                                               \
     template <std::floating_point T, std::size_t N> constexpr vec<T, N> fn(const vec<T, N>& a) {                              \
         return generate<T, N>([&](auto i) { return std::fn(a[i]); });                                                  \
@@ -2574,13 +2664,13 @@ namespace te::math {
             x = !x;
         return a;
     }
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N> clamp(const vec<T, N>& a, const vec<T, N>& lo, const vec<T, N>& hi) {
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N> clamp(const vec<T, N>& a, const vec<T, N>& lo, const vec<T, N>& hi) {
         return generate<T, N>([&](auto i) { return std::clamp(a[i], lo[i], hi[i]); });
     }
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N> min(const vec<T, N>& a, std::type_identity_t<T> b) {
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N> min(const vec<T, N>& a, std::type_identity_t<T> b) {
         return min(a, vec<T, N>(b));
     }
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N> max(const vec<T, N>& a, std::type_identity_t<T> b) {
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N> max(const vec<T, N>& a, std::type_identity_t<T> b) {
         return max(a, vec<T, N>(b));
     }
     template <std::floating_point T, std::size_t N> constexpr vec<T, N> modf(vec<T, N> a, vec<T, N>& whole) {
@@ -2596,7 +2686,7 @@ namespace te::math {
     constexpr vec<T, N> refract(const vec<T, N>& i, const vec<T, N>& n, std::type_identity_t<T> eta) {
         return refract_unit(i, n, eta);
     }
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N> mix(const vec<T, N>& a, const vec<T, N>& b, mask<N> m) {
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N> mix(const vec<T, N>& a, const vec<T, N>& b, mask<N> m) {
         return select(m, b, a);
     }
     template <std::floating_point T, std::size_t N>
@@ -2604,7 +2694,7 @@ namespace te::math {
         return step(vec<T, N>(edge), x);
     }
     template <std::floating_point T, std::size_t N>
-    TE_MATH_HOT_INLINE constexpr vec<T, N> smoothstep(std::type_identity_t<T> a, std::type_identity_t<T> b, const vec<T, N>& x) {
+    FML_HOT_INLINE constexpr vec<T, N> smoothstep(std::type_identity_t<T> a, std::type_identity_t<T> b, const vec<T, N>& x) {
         return generate<T,N>([&](auto i){ return smoothstep(a,b,x[i]); });
     }
     template <std::floating_point T, std::size_t N> constexpr T hypot(const vec<T, N>& a) {
@@ -2619,79 +2709,79 @@ namespace te::math {
     }
 }
 
-namespace te::math {
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N>& operator+=(vec<T, N>& a, std::type_identity_t<T> b) { return a = a + b; }
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N>& operator-=(vec<T, N>& a, std::type_identity_t<T> b) { return a = a - b; }
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N>& operator++(vec<T, N>& a) { return a += T(1); }
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N> operator++(vec<T, N>& a, int) { auto old = a; ++a; return old; }
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N>& operator--(vec<T, N>& a) { return a -= T(1); }
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N> operator--(vec<T, N>& a, int) { auto old = a; --a; return old; }
+namespace fml {
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N>& operator+=(vec<T, N>& a, std::type_identity_t<T> b) { return a = a + b; }
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N>& operator-=(vec<T, N>& a, std::type_identity_t<T> b) { return a = a - b; }
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N>& operator++(vec<T, N>& a) { return a += T(1); }
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N> operator++(vec<T, N>& a, int) { auto old = a; ++a; return old; }
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N>& operator--(vec<T, N>& a) { return a -= T(1); }
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N> operator--(vec<T, N>& a, int) { auto old = a; --a; return old; }
 
-    template <scalar T, std::size_t C, std::size_t R> TE_MATH_HOT_INLINE constexpr mat<T, C, R> operator+(const mat<T, C, R>& a, std::type_identity_t<T> b) {
+    template <scalar T, std::size_t C, std::size_t R> FML_HOT_INLINE constexpr mat<T, C, R> operator+(const mat<T, C, R>& a, std::type_identity_t<T> b) {
         return detail::map_columns<T, C, R>([&](auto i){return a[i] + b;});
     }
-    template <scalar T, std::size_t C, std::size_t R> TE_MATH_HOT_INLINE constexpr mat<T, C, R> operator+(std::type_identity_t<T> b, const mat<T, C, R>& a) { return a + b; }
-    template <scalar T, std::size_t C, std::size_t R> TE_MATH_HOT_INLINE constexpr mat<T, C, R> operator-(const mat<T, C, R>& a, std::type_identity_t<T> b) {
+    template <scalar T, std::size_t C, std::size_t R> FML_HOT_INLINE constexpr mat<T, C, R> operator+(std::type_identity_t<T> b, const mat<T, C, R>& a) { return a + b; }
+    template <scalar T, std::size_t C, std::size_t R> FML_HOT_INLINE constexpr mat<T, C, R> operator-(const mat<T, C, R>& a, std::type_identity_t<T> b) {
         return detail::map_columns<T, C, R>([&](auto i){return a[i] - b;});
     }
-    template <scalar T, std::size_t C, std::size_t R> TE_MATH_HOT_INLINE constexpr mat<T, C, R> operator-(std::type_identity_t<T> b, const mat<T, C, R>& a) {
+    template <scalar T, std::size_t C, std::size_t R> FML_HOT_INLINE constexpr mat<T, C, R> operator-(std::type_identity_t<T> b, const mat<T, C, R>& a) {
         return detail::map_columns<T, C, R>([&](auto i){return b - a[i];});
     }
-    template <scalar T, std::size_t C, std::size_t R> TE_MATH_HOT_INLINE constexpr mat<T, C, R> operator/(std::type_identity_t<T> b, const mat<T, C, R>& a) {
+    template <scalar T, std::size_t C, std::size_t R> FML_HOT_INLINE constexpr mat<T, C, R> operator/(std::type_identity_t<T> b, const mat<T, C, R>& a) {
         return detail::map_columns<T, C, R>([&](auto i){return b / a[i];});
     }
-    template <scalar T, std::size_t C, std::size_t R> TE_MATH_HOT_INLINE constexpr mat<T, C, R>& operator+=(mat<T, C, R>& a, const mat<T, C, R>& b) { return a = a + b; }
-    template <scalar T, std::size_t C, std::size_t R> TE_MATH_HOT_INLINE constexpr mat<T, C, R>& operator-=(mat<T, C, R>& a, const mat<T, C, R>& b) { return a = a - b; }
-    template <scalar T, std::size_t C, std::size_t R> TE_MATH_HOT_INLINE constexpr mat<T, C, R>& operator+=(mat<T, C, R>& a, std::type_identity_t<T> b) { return a = a + b; }
-    template <scalar T, std::size_t C, std::size_t R> TE_MATH_HOT_INLINE constexpr mat<T, C, R>& operator-=(mat<T, C, R>& a, std::type_identity_t<T> b) { return a = a - b; }
-    template <scalar T, std::size_t C, std::size_t R> TE_MATH_HOT_INLINE constexpr mat<T, C, R>& operator*=(mat<T, C, R>& a, std::type_identity_t<T> b) { return a = a * b; }
-    template <scalar T, std::size_t C, std::size_t R> TE_MATH_HOT_INLINE constexpr mat<T, C, R>& operator/=(mat<T, C, R>& a, std::type_identity_t<T> b) { return a = a / b; }
-    template <scalar T, std::size_t C, std::size_t R> TE_MATH_HOT_INLINE constexpr mat<T, C, R>& operator*=(mat<T, C, R>& a, const mat<T, C>& b) { return a = a * b; }
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr mat<T, N>& operator/=(mat<T, N>& a, const mat<T, N>& b) { return a = a / b; }
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N> operator/(const mat<T, N>& a, vec<T, N> b) { return inverse_unchecked(a) * b; }
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N> operator/(vec<T, N> a, const mat<T, N>& b) { return a * inverse_unchecked(b); }
-    template <scalar T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N>& operator*=(vec<T, N>& a, const mat<T, N>& b) { return a = a * b; }
-    template <std::floating_point T, std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T, N>& operator/=(vec<T, N>& a, const mat<T, N>& b) { return a = a / b; }
+    template <scalar T, std::size_t C, std::size_t R> FML_HOT_INLINE constexpr mat<T, C, R>& operator+=(mat<T, C, R>& a, const mat<T, C, R>& b) { return a = a + b; }
+    template <scalar T, std::size_t C, std::size_t R> FML_HOT_INLINE constexpr mat<T, C, R>& operator-=(mat<T, C, R>& a, const mat<T, C, R>& b) { return a = a - b; }
+    template <scalar T, std::size_t C, std::size_t R> FML_HOT_INLINE constexpr mat<T, C, R>& operator+=(mat<T, C, R>& a, std::type_identity_t<T> b) { return a = a + b; }
+    template <scalar T, std::size_t C, std::size_t R> FML_HOT_INLINE constexpr mat<T, C, R>& operator-=(mat<T, C, R>& a, std::type_identity_t<T> b) { return a = a - b; }
+    template <scalar T, std::size_t C, std::size_t R> FML_HOT_INLINE constexpr mat<T, C, R>& operator*=(mat<T, C, R>& a, std::type_identity_t<T> b) { return a = a * b; }
+    template <scalar T, std::size_t C, std::size_t R> FML_HOT_INLINE constexpr mat<T, C, R>& operator/=(mat<T, C, R>& a, std::type_identity_t<T> b) { return a = a / b; }
+    template <scalar T, std::size_t C, std::size_t R> FML_HOT_INLINE constexpr mat<T, C, R>& operator*=(mat<T, C, R>& a, const mat<T, C>& b) { return a = a * b; }
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr mat<T, N>& operator/=(mat<T, N>& a, const mat<T, N>& b) { return a = a / b; }
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N> operator/(const mat<T, N>& a, vec<T, N> b) { return inverse_unchecked(a) * b; }
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N> operator/(vec<T, N> a, const mat<T, N>& b) { return a * inverse_unchecked(b); }
+    template <scalar T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N>& operator*=(vec<T, N>& a, const mat<T, N>& b) { return a = a * b; }
+    template <std::floating_point T, std::size_t N> FML_HOT_INLINE constexpr vec<T, N>& operator/=(vec<T, N>& a, const mat<T, N>& b) { return a = a / b; }
 
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr quat_t<T>& operator+=(quat_t<T>& a, quat_t<T> b) { return a = a + b; }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr quat_t<T>& operator-=(quat_t<T>& a, quat_t<T> b) { return a = a - b; }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr quat_t<T>& operator*=(quat_t<T>& a, quat_t<T> b) { return a = a * b; }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr quat_t<T>& operator*=(quat_t<T>& a, std::type_identity_t<T> b) { return a = a * b; }
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr quat_t<T>& operator/=(quat_t<T>& a, std::type_identity_t<T> b) { return a = a / b; }
+    template <std::floating_point T> FML_HOT_INLINE constexpr quat_t<T>& operator+=(quat_t<T>& a, quat_t<T> b) { return a = a + b; }
+    template <std::floating_point T> FML_HOT_INLINE constexpr quat_t<T>& operator-=(quat_t<T>& a, quat_t<T> b) { return a = a - b; }
+    template <std::floating_point T> FML_HOT_INLINE constexpr quat_t<T>& operator*=(quat_t<T>& a, quat_t<T> b) { return a = a * b; }
+    template <std::floating_point T> FML_HOT_INLINE constexpr quat_t<T>& operator*=(quat_t<T>& a, std::type_identity_t<T> b) { return a = a * b; }
+    template <std::floating_point T> FML_HOT_INLINE constexpr quat_t<T>& operator/=(quat_t<T>& a, std::type_identity_t<T> b) { return a = a / b; }
 
-#define TE_MATH_INTEGER_SCALAR_OP(op) \
+#define FML_INTEGER_SCALAR_OP(op) \
     template <std::integral T, std::size_t N> requires scalar<T> \
-    TE_MATH_HOT_INLINE constexpr vec<T, N> operator op(const vec<T, N>& a, std::type_identity_t<T> b) { return generate<T, N>([&](auto i){return a[i] op b;}); } \
+    FML_HOT_INLINE constexpr vec<T, N> operator op(const vec<T, N>& a, std::type_identity_t<T> b) { return generate<T, N>([&](auto i){return a[i] op b;}); } \
     template <std::integral T, std::size_t N> requires scalar<T> \
-    TE_MATH_HOT_INLINE constexpr vec<T, N> operator op(std::type_identity_t<T> a, const vec<T, N>& b) { return generate<T, N>([&](auto i){return a op b[i];}); }
-    TE_MATH_INTEGER_SCALAR_OP(%)
-    TE_MATH_INTEGER_SCALAR_OP(&)
-    TE_MATH_INTEGER_SCALAR_OP(|)
-    TE_MATH_INTEGER_SCALAR_OP(^)
-    TE_MATH_INTEGER_SCALAR_OP(<<)
-    TE_MATH_INTEGER_SCALAR_OP(>>)
-#undef TE_MATH_INTEGER_SCALAR_OP
+    FML_HOT_INLINE constexpr vec<T, N> operator op(std::type_identity_t<T> a, const vec<T, N>& b) { return generate<T, N>([&](auto i){return a op b[i];}); }
+    FML_INTEGER_SCALAR_OP(%)
+    FML_INTEGER_SCALAR_OP(&)
+    FML_INTEGER_SCALAR_OP(|)
+    FML_INTEGER_SCALAR_OP(^)
+    FML_INTEGER_SCALAR_OP(<<)
+    FML_INTEGER_SCALAR_OP(>>)
+#undef FML_INTEGER_SCALAR_OP
     template <std::integral T, std::size_t N> requires scalar<T>
     constexpr vec<T, N> operator~(const vec<T, N>& a) { return generate<T, N>([&](auto i){return ~a[i];}); }
     template <std::integral T, std::size_t N> requires scalar<T>
     constexpr vec<T, N> operator<<(const vec<T, N>& a, const vec<T, N>& b) { return generate<T, N>([&](auto i){return a[i] << b[i];}); }
     template <std::integral T, std::size_t N> requires scalar<T>
     constexpr vec<T, N> operator>>(const vec<T, N>& a, const vec<T, N>& b) { return generate<T, N>([&](auto i){return a[i] >> b[i];}); }
-#define TE_MATH_INTEGER_ASSIGN(op, base) \
+#define FML_INTEGER_ASSIGN(op, base) \
     template <std::integral T, std::size_t N> requires scalar<T> \
-    TE_MATH_HOT_INLINE constexpr vec<T, N>& operator op(vec<T, N>& a, const vec<T, N>& b) { return a = a base b; } \
+    FML_HOT_INLINE constexpr vec<T, N>& operator op(vec<T, N>& a, const vec<T, N>& b) { return a = a base b; } \
     template <std::integral T, std::size_t N> requires scalar<T> \
-    TE_MATH_HOT_INLINE constexpr vec<T, N>& operator op(vec<T, N>& a, std::type_identity_t<T> b) { return a = a base b; }
-    TE_MATH_INTEGER_ASSIGN(%=, %)
-    TE_MATH_INTEGER_ASSIGN(&=, &)
-    TE_MATH_INTEGER_ASSIGN(|=, |)
-    TE_MATH_INTEGER_ASSIGN(^=, ^)
-    TE_MATH_INTEGER_ASSIGN(<<=, <<)
-    TE_MATH_INTEGER_ASSIGN(>>=, >>)
-#undef TE_MATH_INTEGER_ASSIGN
+    FML_HOT_INLINE constexpr vec<T, N>& operator op(vec<T, N>& a, std::type_identity_t<T> b) { return a = a base b; }
+    FML_INTEGER_ASSIGN(%=, %)
+    FML_INTEGER_ASSIGN(&=, &)
+    FML_INTEGER_ASSIGN(|=, |)
+    FML_INTEGER_ASSIGN(^=, ^)
+    FML_INTEGER_ASSIGN(<<=, <<)
+    FML_INTEGER_ASSIGN(>>=, >>)
+#undef FML_INTEGER_ASSIGN
 }
 
-namespace te::math::colors {
+namespace fml::colors {
     namespace detail_palette {
         constexpr color rgb8(unsigned r, unsigned g, unsigned b) noexcept {
             return {float(r) / 255.f, float(g) / 255.f, float(b) / 255.f, 1.f};
@@ -3214,7 +3304,7 @@ namespace te::math::colors {
     }};
 }
 
-namespace te::math {
+namespace fml {
     template <std::floating_point T = float> inline constexpr T PI = std::numbers::pi_v<T>;
     template <std::floating_point T = float> inline constexpr T TAU = T(2)*PI<T>;
     template <std::floating_point T = float> inline constexpr T HALF_PI = PI<T>/T(2);
@@ -3255,7 +3345,7 @@ namespace te::math {
             return m;
         }
         template <bool LH, bool ZO, std::floating_point T>
-        TE_MATH_HOT_INLINE constexpr mat<T,4> projection_ortho(T l,T r,T b,T t,T n,T f) {
+        FML_HOT_INLINE constexpr mat<T,4> projection_ortho(T l,T r,T b,T t,T n,T f) {
             constexpr T h = LH ? T(1) : T(-1);
             return mat<T,4>{vec<T,4>{T(2)/(r-l),0,0,0},vec<T,4>{0,T(2)/(t-b),0,0},
                             vec<T,4>{0,0,h*(ZO ? T(1):T(2))/(f-n),0},
@@ -3274,9 +3364,9 @@ namespace te::math {
     template <std::floating_point T> constexpr mat<T,4> perspective_rh_no(T y,T a,T n,T f){return detail::projection_perspective<false,false>(y,a,n,f);}
     template <std::floating_point T> constexpr mat<T,4> perspective_lh_no(T y,T a,T n,T f){return detail::projection_perspective<true,false>(y,a,n,f);}
     template <std::floating_point T> constexpr mat<T,4> perspective_lh_zo(T y,T a,T n,T f){return detail::projection_perspective<true,true>(y,a,n,f);}
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr mat<T,4> orthographic_rh_no(T l,T r,T b,T t,T n,T f){return detail::projection_ortho<false,false>(l,r,b,t,n,f);}
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr mat<T,4> orthographic_lh_no(T l,T r,T b,T t,T n,T f){return detail::projection_ortho<true,false>(l,r,b,t,n,f);}
-    template <std::floating_point T> TE_MATH_HOT_INLINE constexpr mat<T,4> orthographic_lh_zo(T l,T r,T b,T t,T n,T f){return detail::projection_ortho<true,true>(l,r,b,t,n,f);}
+    template <std::floating_point T> FML_HOT_INLINE constexpr mat<T,4> orthographic_rh_no(T l,T r,T b,T t,T n,T f){return detail::projection_ortho<false,false>(l,r,b,t,n,f);}
+    template <std::floating_point T> FML_HOT_INLINE constexpr mat<T,4> orthographic_lh_no(T l,T r,T b,T t,T n,T f){return detail::projection_ortho<true,false>(l,r,b,t,n,f);}
+    template <std::floating_point T> FML_HOT_INLINE constexpr mat<T,4> orthographic_lh_zo(T l,T r,T b,T t,T n,T f){return detail::projection_ortho<true,true>(l,r,b,t,n,f);}
     template <std::floating_point T> constexpr mat<T,4> frustum_rh_zo(T l,T r,T b,T t,T n,T f){return detail::projection_frustum<false,true>(l,r,b,t,n,f);}
     template <std::floating_point T> constexpr mat<T,4> frustum_rh_no(T l,T r,T b,T t,T n,T f){return detail::projection_frustum<false,false>(l,r,b,t,n,f);}
     template <std::floating_point T> constexpr mat<T,4> frustum_lh_zo(T l,T r,T b,T t,T n,T f){return detail::projection_frustum<true,true>(l,r,b,t,n,f);}
@@ -3302,24 +3392,24 @@ namespace te::math {
     template <std::floating_point T> constexpr mat<T,4> rotation_matrix(T angle,const vec<T,3>& unit_axis){return mat4_cast_unit(angle_axis_unit(angle,unit_axis));}
 }
 
-namespace te::math {
-    template<scalar T> TE_MATH_HOT_INLINE constexpr T min(T a,T b){return std::min(a,b);}
-    template<scalar T> TE_MATH_HOT_INLINE constexpr T max(T a,T b){return std::max(a,b);}
-    template<scalar T> TE_MATH_HOT_INLINE constexpr T clamp(T x,T a,T b){return std::clamp(x,a,b);}
-    template<scalar T> TE_MATH_HOT_INLINE constexpr T abs(T x){if constexpr(std::unsigned_integral<T>)return x;else return T(std::abs(x));}
-    template<std::integral T,std::size_t N> requires scalar<T> constexpr vec<T,N> abs(const vec<T,N>& v){return generate<T,N>([&](auto i){return te::math::abs(v[i]);});}
-    template<scalar T> TE_MATH_HOT_INLINE constexpr T sign(T x){if constexpr(std::unsigned_integral<T>)return T(x!=0);else return T((x>T(0))-(x<T(0)));}
-#define TE_MATH_SCALAR_STD(name) template<std::floating_point T> TE_MATH_HOT_INLINE constexpr T name(T x){return std::name(x);}
-    TE_MATH_SCALAR_STD(sin) TE_MATH_SCALAR_STD(cos) TE_MATH_SCALAR_STD(tan)
-    TE_MATH_SCALAR_STD(asin) TE_MATH_SCALAR_STD(acos) TE_MATH_SCALAR_STD(atan)
-    TE_MATH_SCALAR_STD(sinh) TE_MATH_SCALAR_STD(cosh) TE_MATH_SCALAR_STD(tanh)
-    TE_MATH_SCALAR_STD(asinh) TE_MATH_SCALAR_STD(acosh) TE_MATH_SCALAR_STD(atanh)
-    TE_MATH_SCALAR_STD(exp) TE_MATH_SCALAR_STD(exp2) TE_MATH_SCALAR_STD(expm1)
-    TE_MATH_SCALAR_STD(log) TE_MATH_SCALAR_STD(log2) TE_MATH_SCALAR_STD(log1p)
-    TE_MATH_SCALAR_STD(log10) TE_MATH_SCALAR_STD(sqrt) TE_MATH_SCALAR_STD(cbrt)
-    TE_MATH_SCALAR_STD(floor) TE_MATH_SCALAR_STD(ceil) TE_MATH_SCALAR_STD(trunc) TE_MATH_SCALAR_STD(round)
-#undef TE_MATH_SCALAR_STD
-    template<std::floating_point T> TE_MATH_HOT_INLINE constexpr T pow(T x,T y){return std::pow(x,y);}
+namespace fml {
+    template<scalar T> FML_HOT_INLINE constexpr T min(T a,T b){return std::min(a,b);}
+    template<scalar T> FML_HOT_INLINE constexpr T max(T a,T b){return std::max(a,b);}
+    template<scalar T> FML_HOT_INLINE constexpr T clamp(T x,T a,T b){return std::clamp(x,a,b);}
+    template<scalar T> FML_HOT_INLINE constexpr T abs(T x){if constexpr(std::unsigned_integral<T>)return x;else return T(std::abs(x));}
+    template<std::integral T,std::size_t N> requires scalar<T> constexpr vec<T,N> abs(const vec<T,N>& v){return generate<T,N>([&](auto i){return fml::abs(v[i]);});}
+    template<scalar T> FML_HOT_INLINE constexpr T sign(T x){if constexpr(std::unsigned_integral<T>)return T(x!=0);else return T((x>T(0))-(x<T(0)));}
+#define FML_SCALAR_STD(name) template<std::floating_point T> FML_HOT_INLINE constexpr T name(T x){return std::name(x);}
+    FML_SCALAR_STD(sin) FML_SCALAR_STD(cos) FML_SCALAR_STD(tan)
+    FML_SCALAR_STD(asin) FML_SCALAR_STD(acos) FML_SCALAR_STD(atan)
+    FML_SCALAR_STD(sinh) FML_SCALAR_STD(cosh) FML_SCALAR_STD(tanh)
+    FML_SCALAR_STD(asinh) FML_SCALAR_STD(acosh) FML_SCALAR_STD(atanh)
+    FML_SCALAR_STD(exp) FML_SCALAR_STD(exp2) FML_SCALAR_STD(expm1)
+    FML_SCALAR_STD(log) FML_SCALAR_STD(log2) FML_SCALAR_STD(log1p)
+    FML_SCALAR_STD(log10) FML_SCALAR_STD(sqrt) FML_SCALAR_STD(cbrt)
+    FML_SCALAR_STD(floor) FML_SCALAR_STD(ceil) FML_SCALAR_STD(trunc) FML_SCALAR_STD(round)
+#undef FML_SCALAR_STD
+    template<std::floating_point T> FML_HOT_INLINE constexpr T pow(T x,T y){return std::pow(x,y);}
     template<std::floating_point T> constexpr T atan2(T y,T x){return std::atan2(y,x);}
     template<std::floating_point T> constexpr T atan(T y,T x){return std::atan2(y,x);}
     template<std::floating_point T,std::size_t N> constexpr vec<T,N> atan(const vec<T,N>& y,const vec<T,N>& x){return atan2(y,x);}
@@ -3333,10 +3423,10 @@ namespace te::math {
     template<std::floating_point T> constexpr bool isnan(T x){return std::isnan(x);}
     template<std::floating_point T> constexpr bool isinf(T x){return std::isinf(x);}
     template<std::floating_point T> constexpr bool finite(T x){return std::isfinite(x);}
-    template<std::floating_point T,std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T,N> pow(const vec<T,N>& a,std::type_identity_t<T> b){return generate<T,N>([&](auto i){return std::pow(a[i],b);});}
-    template<scalar T,std::same_as<bool> B> TE_MATH_HOT_INLINE constexpr T mix(T a,T b,B select_b){return select_b?b:a;}
-    template<scalar T,std::size_t N,std::same_as<bool> B> TE_MATH_HOT_INLINE constexpr vec<T,N> mix(const vec<T,N>& a,const vec<T,N>& b,B select_b){return select_b?b:a;}
-    template<std::integral T,std::size_t N> requires scalar<T> TE_MATH_HOT_INLINE constexpr vec<T,N> mix(const vec<T,N>& a,const vec<T,N>& b,mask<N> m){return select(m,b,a);}
+    template<std::floating_point T,std::size_t N> FML_HOT_INLINE constexpr vec<T,N> pow(const vec<T,N>& a,std::type_identity_t<T> b){return generate<T,N>([&](auto i){return std::pow(a[i],b);});}
+    template<scalar T,std::same_as<bool> B> FML_HOT_INLINE constexpr T mix(T a,T b,B select_b){return select_b?b:a;}
+    template<scalar T,std::size_t N,std::same_as<bool> B> FML_HOT_INLINE constexpr vec<T,N> mix(const vec<T,N>& a,const vec<T,N>& b,B select_b){return select_b?b:a;}
+    template<std::integral T,std::size_t N> requires scalar<T> FML_HOT_INLINE constexpr vec<T,N> mix(const vec<T,N>& a,const vec<T,N>& b,mask<N> m){return select(m,b,a);}
     template<std::floating_point T> constexpr T lerp(T a,T b,T x){return std::lerp(a,b,x);}
     template<std::floating_point T,std::size_t N> constexpr vec<T,N> lerp(const vec<T,N>& a,const vec<T,N>& b,T x){return mix_robust(a,b,x);}
     template<std::floating_point T> constexpr T inverse_lerp(T a,T b,T x){return (x-a)/(b-a);}
@@ -3344,7 +3434,7 @@ namespace te::math {
     template<std::floating_point T> constexpr T smootherstep(T a,T b,T x){T t=saturate((x-a)/(b-a));return t*t*t*(t*(t*T(6)-T(15))+T(10));}
     template<std::floating_point T,std::size_t N> constexpr vec<T,N> smootherstep(T a,T b,const vec<T,N>& x){return generate<T,N>([&](auto i){return smootherstep(a,b,x[i]);});}
     template<class V,std::floating_point T> constexpr V hermite(const V& p0,const V& m0,const V& p1,const V& m1,T x){T x2=x*x,x3=x2*x;return p0*(T(2)*x3-T(3)*x2+T(1))+m0*(x3-T(2)*x2+x)+p1*(-T(2)*x3+T(3)*x2)+m1*(x3-x2);}
-    template<class V,std::floating_point T> TE_MATH_HOT_INLINE constexpr V catmull_rom(const V& p0,const V& p1,const V& p2,const V& p3,T x){
+    template<class V,std::floating_point T> FML_HOT_INLINE constexpr V catmull_rom(const V& p0,const V& p1,const V& p2,const V& p3,T x){
         // Evaluate the four scalar basis weights once, not once per vector lane.
         const T x2=x*x,x3=x2*x;
         const T a=-x3+T(2)*x2-x,b=T(3)*x3-T(5)*x2+T(2),c=-T(3)*x3+T(4)*x2+x,d=x3-x2;
@@ -3369,14 +3459,22 @@ namespace te::math {
         else if constexpr(N==4) return detail::product(detail::product(detail::product(v.x,v.y),v.z),v.w);
         else {T r=v[0];for(std::size_t i=1;i<N;++i)r=detail::product(r,v[i]);return r;}
     }
-    template<scalar T,std::size_t N> constexpr T comp_min(const vec<T,N>& v){T r=v[0];for(std::size_t i=1;i<N;++i)r=std::min(r,v[i]);return r;}
-    template<scalar T,std::size_t N> constexpr T comp_max(const vec<T,N>& v){T r=v[0];for(std::size_t i=1;i<N;++i)r=std::max(r,v[i]);return r;}
+    template<scalar T,std::size_t N> constexpr T comp_min(const vec<T,N>& v) {
+        if constexpr(N==4 && std::same_as<T,double>) return std::min(std::min(std::min(v.x,v.y),v.z),v.w);
+        else {T r=v[0];for(std::size_t i=1;i<N;++i)r=std::min(r,v[i]);return r;}
+    }
+    template<scalar T,std::size_t N> constexpr T comp_max(const vec<T,N>& v) {
+        if constexpr(N==2) return std::max(v.x,v.y);
+        else if constexpr(N==3) return std::max(std::max(v.x,v.y),v.z);
+        else if constexpr(N==4 && std::same_as<T,double>) return std::max(std::max(std::max(v.x,v.y),v.z),v.w);
+        else {T r=v[0];for(std::size_t i=1;i<N;++i)r=std::max(r,v[i]);return r;}
+    }
     template<scalar T,std::size_t N> requires(N==4 && std::same_as<T,float>)
-    TE_MATH_HOT_INLINE constexpr T comp_min(const vec<T,N>& v) {
+    FML_HOT_INLINE constexpr T comp_min(const vec<T,N>& v) {
         return std::min(std::min(std::min(v.x,v.y),v.z),v.w);
     }
     template<scalar T,std::size_t N> requires(N==4 && std::same_as<T,float>)
-    TE_MATH_HOT_INLINE constexpr T comp_max(const vec<T,N>& v) {
+    FML_HOT_INLINE constexpr T comp_max(const vec<T,N>& v) {
         return std::max(std::max(std::max(v.x,v.y),v.z),v.w);
     }
     template<std::floating_point T> constexpr bool epsilon_equal(T a,T b,T e){return std::abs(a-b)<e;}
@@ -3405,39 +3503,39 @@ namespace te::math {
     template<scalar T,std::size_t C,std::size_t R> constexpr mat<T,C,R> column(mat<T,C,R> m,std::size_t c,const vec<T,R>& v){assert(c<C);m[c]=v;return m;}
     namespace detail {
         template<std::size_t J,scalar T,std::size_t N,std::size_t... I>
-        TE_MATH_HOT_INLINE constexpr vec<T,N> diagonal_lane(T x,std::index_sequence<I...>) {
+        FML_HOT_INLINE constexpr vec<T,N> diagonal_lane(T x,std::index_sequence<I...>) {
             return {T(I==J?x:T(0))...};
         }
         template<std::size_t J,scalar T,std::size_t C,std::size_t R>
-        TE_MATH_HOT_INLINE constexpr vec<T,R> diagonal_rect_column(const vec<T,std::min(C,R)>& v) {
+        FML_HOT_INLINE constexpr vec<T,R> diagonal_rect_column(const vec<T,std::min(C,R)>& v) {
             if constexpr(J<std::min(C,R)) return diagonal_lane<J,T,R>(v[J],std::make_index_sequence<R>{});
             else return vec<T,R>{};
         }
         template<scalar T,std::size_t C,std::size_t R,std::size_t... J>
-        TE_MATH_HOT_INLINE constexpr mat<T,C,R> diagonal_small_matrix(const vec<T,std::min(C,R)>& v,std::index_sequence<J...>) {
+        FML_HOT_INLINE constexpr mat<T,C,R> diagonal_small_matrix(const vec<T,std::min(C,R)>& v,std::index_sequence<J...>) {
             return {diagonal_rect_column<J,T,C,R>(v)...};
         }
     }
     template<scalar T,std::size_t N> constexpr mat<T,N> diagonal_matrix(const vec<T,N>& v){mat<T,N> m{};for(std::size_t i=0;i<N;++i)m[i][i]=v[i];return m;}
     template<scalar T,std::size_t N> requires small_dimension<N>
-    TE_MATH_HOT_INLINE constexpr mat<T,N> diagonal_matrix(const vec<T,N>& v) {
+    FML_HOT_INLINE constexpr mat<T,N> diagonal_matrix(const vec<T,N>& v) {
         return detail::diagonal_small_matrix<T,N,N>(v,std::make_index_sequence<N>{});
     }
-    template<scalar T,std::size_t C,std::size_t R> TE_MATH_HOT_INLINE constexpr vec<T,std::min(C,R)> diagonal(const mat<T,C,R>& m){return generate<T,std::min(C,R)>([&](auto i){return m[i][i];});}
+    template<scalar T,std::size_t C,std::size_t R> FML_HOT_INLINE constexpr vec<T,std::min(C,R)> diagonal(const mat<T,C,R>& m){return generate<T,std::min(C,R)>([&](auto i){return m[i][i];});}
     template<std::floating_point T,std::size_t N> constexpr mat<T,N> inverse_transpose(const mat<T,N>& m){return transpose(inverse(m));}
     namespace detail {
         template<std::size_t C,std::floating_point T,std::size_t N,std::size_t... R>
-        TE_MATH_HOT_INLINE constexpr bool identity_column(const mat<T,N>& m,T e,std::index_sequence<R...>) {
+        FML_HOT_INLINE constexpr bool identity_column(const mat<T,N>& m,T e,std::index_sequence<R...>) {
             return ((std::abs(m[C][R]-T(C==R))<=e)&&...);
         }
         template<std::floating_point T,std::size_t N,std::size_t... C>
-        TE_MATH_HOT_INLINE constexpr bool identity_small(const mat<T,N>& m,T e,std::index_sequence<C...>) {
+        FML_HOT_INLINE constexpr bool identity_small(const mat<T,N>& m,T e,std::index_sequence<C...>) {
             return (identity_column<C>(m,e,std::make_index_sequence<N>{})&&...);
         }
     }
     template<std::floating_point T,std::size_t N> constexpr bool is_identity(const mat<T,N>& m,T e){for(std::size_t c=0;c<N;++c)for(std::size_t r=0;r<N;++r)if(!(std::abs(m[c][r]-T(c==r))<=e))return false;return true;}
     template<std::floating_point T,std::size_t N> requires(N==2 || N==3)
-    TE_MATH_HOT_INLINE constexpr bool is_identity(const mat<T,N>& m,T e) {
+    FML_HOT_INLINE constexpr bool is_identity(const mat<T,N>& m,T e) {
         return detail::identity_small(m,e,std::make_index_sequence<N>{});
     }
     template<std::floating_point T,std::size_t N> constexpr bool is_orthonormal(const mat<T,N>& m,T e){
@@ -3471,11 +3569,11 @@ namespace te::math {
     template<std::floating_point T> constexpr vec<T,3> unproject_zo(const vec<T,3>& p,const mat<T,4>& m,const mat<T,4>& q,const vec<T,4>& v){return unproject_window<true>(p,m,q,v);}
     template<std::floating_point T> constexpr vec<T,3> unproject_no(const vec<T,3>& p,const mat<T,4>& m,const mat<T,4>& q,const vec<T,4>& v){return unproject_window<false>(p,m,q,v);}
 }
-namespace te::math {
+namespace fml {
     template<std::integral T> requires scalar<T> constexpr int bit_count(T x){return std::popcount(static_cast<std::make_unsigned_t<T>>(x));}
     template<std::integral T> requires scalar<T> constexpr int find_lsb(T x){using U=std::make_unsigned_t<T>;return x==0?-1:std::countr_zero(U(x));}
     template<std::integral T> requires scalar<T> constexpr int find_msb(T x){using U=std::make_unsigned_t<T>;U u=U(x);if constexpr(std::signed_integral<T>)if(x<0)u=U(~u);return u==0?-1:std::numeric_limits<U>::digits-1-std::countl_zero(u);}
-    template<std::integral T> requires scalar<T> TE_MATH_HOT_INLINE constexpr T bitfield_reverse(T x){
+    template<std::integral T> requires scalar<T> FML_HOT_INLINE constexpr T bitfield_reverse(T x){
         using U=std::make_unsigned_t<T>;
         if constexpr(sizeof(U)<=8){
             U u=static_cast<U>(x);
@@ -3492,7 +3590,7 @@ namespace te::math {
             U u=static_cast<U>(x);for(unsigned k=1;k<n;k*=2){constexpr U ones=U(~U(0));U m=U(ones/(U(1)+(U(1)<<k)));u=U((U(u&m)<<k)|U((u>>k)&m));}return std::bit_cast<T>(u);
         }
     }
-    template<std::integral T> requires scalar<T> TE_MATH_HOT_INLINE constexpr T bitfield_extract(T value,int offset,int bits){
+    template<std::integral T> requires scalar<T> FML_HOT_INLINE constexpr T bitfield_extract(T value,int offset,int bits){
         using U=std::make_unsigned_t<T>; constexpr int n=std::numeric_limits<U>::digits;
         assert(offset>=0&&bits>=0&&offset<=n&&bits<=n-offset);
         if(bits==0)return T(0);if(bits==n)return value;
@@ -3501,9 +3599,9 @@ namespace te::math {
         else return u;
     }
     template<std::integral T> requires scalar<T> constexpr T bitfield_insert(T base,T insert,int offset,int bits){using U=std::make_unsigned_t<T>;constexpr int n=std::numeric_limits<U>::digits;assert(offset>=0&&bits>=0&&offset<=n&&bits<=n-offset);if(bits==0)return base;if(bits==n)return insert;U m=U((U(1)<<bits)-U(1));U field=U(m<<offset);return std::bit_cast<T>(U((U(base)&U(~field))|U((U(insert)&m)<<offset)));}
-#define TE_MATH_BIT_VEC(name,Out) template<std::integral T,std::size_t N> requires scalar<T> constexpr vec<Out,N> name(const vec<T,N>& v){return generate<Out,N>([&](auto i){return name(v[i]);});}
-    TE_MATH_BIT_VEC(find_lsb,int) TE_MATH_BIT_VEC(find_msb,int) TE_MATH_BIT_VEC(bitfield_reverse,T)
-    template<std::integral T,std::size_t N> requires scalar<T> TE_MATH_HOT_INLINE constexpr vec<int,N> bit_count(const vec<T,N>& v){
+#define FML_BIT_VEC(name,Out) template<std::integral T,std::size_t N> requires scalar<T> constexpr vec<Out,N> name(const vec<T,N>& v){return generate<Out,N>([&](auto i){return name(v[i]);});}
+    FML_BIT_VEC(find_lsb,int) FML_BIT_VEC(find_msb,int) FML_BIT_VEC(bitfield_reverse,T)
+    template<std::integral T,std::size_t N> requires scalar<T> FML_HOT_INLINE constexpr vec<int,N> bit_count(const vec<T,N>& v){
         using U=std::make_unsigned_t<T>;
         if constexpr(small_dimension<N> && sizeof(U)<=8){
             // Parallel population counts in unsigned lanes permit compiler SLP.
@@ -3517,7 +3615,7 @@ namespace te::math {
             return (x&U(0x7f)).template cast<int>();
         }else return generate<int,N>([&](auto i){return bit_count(v[i]);});
     }
-#undef TE_MATH_BIT_VEC
+#undef FML_BIT_VEC
     template<std::integral T,std::size_t N> requires scalar<T> constexpr vec<T,N> bitfield_extract(const vec<T,N>& a,int o,int b){return generate<T,N>([&](auto i){return bitfield_extract(a[i],o,b);});}
     template<std::integral T,std::size_t N> requires scalar<T> constexpr vec<T,N> bitfield_insert(const vec<T,N>& a,const vec<T,N>& x,int o,int b){return generate<T,N>([&](auto i){return bitfield_insert(a[i],x[i],o,b);});}
     template<std::unsigned_integral T> requires scalar<T> constexpr T uadd_carry(T a,T b,T& carry){T x=T(a+b);carry=T(x<a);return x;}
@@ -3566,7 +3664,7 @@ namespace te::math {
     constexpr double pack_double2x32(const vec<std::uint32_t,2>& p){return std::bit_cast<double>(std::uint64_t(p.x)|(std::uint64_t(p.y)<<32));}
     constexpr vec<std::uint32_t,2> unpack_double2x32(double v){auto p=std::bit_cast<std::uint64_t>(v);return {std::uint32_t(p),std::uint32_t(p>>32)};}
 }
-namespace te::math::colors {
+namespace fml::colors {
     template<std::floating_point T> constexpr vec<T,3> rgb_channels(vec<T,4> c){return {c.x,c.y,c.z};}
     template<std::floating_point T> constexpr vec<T,4> with_alpha(vec<T,3> c,T a){return {c,a};}
     template<std::floating_point T> constexpr vec<T,4> with_alpha(vec<T,4> c,T a){return {c.x,c.y,c.z,a};}
@@ -3580,7 +3678,7 @@ namespace te::math::colors {
     template<std::floating_point T> constexpr vec<T,3> sepia(vec<T,3> c){return {c.x*T(.393)+c.y*T(.769)+c.z*T(.189),c.x*T(.349)+c.y*T(.686)+c.z*T(.168),c.x*T(.272)+c.y*T(.534)+c.z*T(.131)};}
     template<std::floating_point T> constexpr vec<T,3> adjust_brightness(vec<T,3> c,T amount){return c+amount;}
     template<std::floating_point T> constexpr vec<T,3> adjust_contrast(vec<T,3> c,T factor,T pivot=T(.5)){return (c-pivot)*factor+pivot;}
-    template<std::floating_point T> constexpr vec<T,3> adjust_gamma(vec<T,3> c,T exponent){return te::math::pow(c,exponent);}
+    template<std::floating_point T> constexpr vec<T,3> adjust_gamma(vec<T,3> c,T exponent){return fml::pow(c,exponent);}
     template<std::floating_point T> constexpr vec<T,3> adjust_hue(vec<T,3> c,T turns){auto hsv=rgb_to_hsv(c);hsv.x+=turns;return hsv_to_rgb(hsv);}
     template<std::floating_point T> constexpr vec<T,3> rgb_to_ycocg(vec<T,3> c){T co=c.x-c.z;T tmp=c.z+co*T(.5);T cg=c.y-tmp;return {tmp+cg*T(.5),co*T(.5),cg*T(.5)};}
     template<std::floating_point T> constexpr vec<T,3> ycocg_to_rgb(vec<T,3> c){T tmp=c.x-c.z;return {tmp+c.y,c.x+c.z,tmp-c.y};}
@@ -3590,30 +3688,30 @@ namespace te::math::colors {
     template<std::floating_point T> constexpr vec<T,3> lch_to_lab(vec<T,3> c){return oklch_to_oklab(c);}
     template<std::floating_point T> constexpr vec<T,4> rgb_to_cmyk(vec<T,3> c){T v=std::max({c.x,c.y,c.z});if(v==T(0))return {0,0,0,1};return {T(1)-c.x/v,T(1)-c.y/v,T(1)-c.z/v,T(1)-v};}
     template<std::floating_point T> constexpr vec<T,3> cmyk_to_rgb(vec<T,4> c){return (T(1)-rgb_channels(c))*(T(1)-c.w);}
-#define TE_MATH_RGBA_UNARY(name) template<std::floating_point T> constexpr vec<T,4> name(vec<T,4> c){return {name(rgb_channels(c)),c.w};}
-    TE_MATH_RGBA_UNARY(grayscale) TE_MATH_RGBA_UNARY(grayscale_average) TE_MATH_RGBA_UNARY(grayscale_lightness) TE_MATH_RGBA_UNARY(grayscale_srgb) TE_MATH_RGBA_UNARY(sepia)
-    TE_MATH_RGBA_UNARY(rgb_to_hsv) TE_MATH_RGBA_UNARY(hsv_to_rgb) TE_MATH_RGBA_UNARY(rgb_to_hsl) TE_MATH_RGBA_UNARY(hsl_to_rgb)
-    TE_MATH_RGBA_UNARY(linear_to_xyz) TE_MATH_RGBA_UNARY(xyz_to_linear) TE_MATH_RGBA_UNARY(linear_to_oklab) TE_MATH_RGBA_UNARY(oklab_to_linear)
-    TE_MATH_RGBA_UNARY(oklab_to_oklch) TE_MATH_RGBA_UNARY(oklch_to_oklab) TE_MATH_RGBA_UNARY(xyz_to_lab) TE_MATH_RGBA_UNARY(lab_to_xyz)
-    TE_MATH_RGBA_UNARY(lab_to_lch) TE_MATH_RGBA_UNARY(lch_to_lab) TE_MATH_RGBA_UNARY(rgb_to_ycocg) TE_MATH_RGBA_UNARY(ycocg_to_rgb)
-    TE_MATH_RGBA_UNARY(reinhard) TE_MATH_RGBA_UNARY(xyz_to_xyy) TE_MATH_RGBA_UNARY(xyy_to_xyz)
-#undef TE_MATH_RGBA_UNARY
-#define TE_MATH_RGBA_BINARY(name) template<std::floating_point T> constexpr vec<T,4> name(vec<T,4> c,T x){return {name(rgb_channels(c),x),c.w};}
-    TE_MATH_RGBA_BINARY(adjust_brightness) TE_MATH_RGBA_BINARY(adjust_gamma) TE_MATH_RGBA_BINARY(adjust_hue) TE_MATH_RGBA_BINARY(adjust_saturation) TE_MATH_RGBA_BINARY(exposure)
-#undef TE_MATH_RGBA_BINARY
+#define FML_RGBA_UNARY(name) template<std::floating_point T> constexpr vec<T,4> name(vec<T,4> c){return {name(rgb_channels(c)),c.w};}
+    FML_RGBA_UNARY(grayscale) FML_RGBA_UNARY(grayscale_average) FML_RGBA_UNARY(grayscale_lightness) FML_RGBA_UNARY(grayscale_srgb) FML_RGBA_UNARY(sepia)
+    FML_RGBA_UNARY(rgb_to_hsv) FML_RGBA_UNARY(hsv_to_rgb) FML_RGBA_UNARY(rgb_to_hsl) FML_RGBA_UNARY(hsl_to_rgb)
+    FML_RGBA_UNARY(linear_to_xyz) FML_RGBA_UNARY(xyz_to_linear) FML_RGBA_UNARY(linear_to_oklab) FML_RGBA_UNARY(oklab_to_linear)
+    FML_RGBA_UNARY(oklab_to_oklch) FML_RGBA_UNARY(oklch_to_oklab) FML_RGBA_UNARY(xyz_to_lab) FML_RGBA_UNARY(lab_to_xyz)
+    FML_RGBA_UNARY(lab_to_lch) FML_RGBA_UNARY(lch_to_lab) FML_RGBA_UNARY(rgb_to_ycocg) FML_RGBA_UNARY(ycocg_to_rgb)
+    FML_RGBA_UNARY(reinhard) FML_RGBA_UNARY(xyz_to_xyy) FML_RGBA_UNARY(xyy_to_xyz)
+#undef FML_RGBA_UNARY
+#define FML_RGBA_BINARY(name) template<std::floating_point T> constexpr vec<T,4> name(vec<T,4> c,T x){return {name(rgb_channels(c),x),c.w};}
+    FML_RGBA_BINARY(adjust_brightness) FML_RGBA_BINARY(adjust_gamma) FML_RGBA_BINARY(adjust_hue) FML_RGBA_BINARY(adjust_saturation) FML_RGBA_BINARY(exposure)
+#undef FML_RGBA_BINARY
     template<std::floating_point T> constexpr vec<T,4> adjust_contrast(vec<T,4> c,T factor,T pivot=T(.5)){return {adjust_contrast(rgb_channels(c),factor,pivot),c.w};}
     template<std::floating_point T> constexpr vec<T,3> srgb_to_oklab(vec<T,3> c){return linear_to_oklab(srgb_to_linear(c));}
     template<std::floating_point T> constexpr vec<T,4> srgb_to_oklab(vec<T,4> c){return {srgb_to_oklab(rgb_channels(c)),c.w};}
     template<std::floating_point T> constexpr vec<T,3> oklab_to_srgb(vec<T,3> c){return linear_to_srgb(oklab_to_linear(c));}
     template<std::floating_point T> constexpr vec<T,4> oklab_to_srgb(vec<T,4> c){return {oklab_to_srgb(rgb_channels(c)),c.w};}
-    using te::math::mix;
-    using te::math::lerp;
-    template<std::floating_point T,std::size_t N> requires(N==3||N==4) constexpr vec<T,N> interpolate(const vec<T,N>& a,const vec<T,N>& b,T t){return te::math::lerp(a,b,t);}
-    template<std::floating_point T> constexpr vec<T,4> interpolate_premultiplied(vec<T,4> a,vec<T,4> b,T t){return unpremultiply(te::math::lerp(premultiply(a),premultiply(b),t));}
-    template<std::floating_point T,std::size_t N> requires(N==3||N==4) constexpr vec<T,N> interpolate_linear_srgb(const vec<T,N>& a,const vec<T,N>& b,T t){return linear_to_srgb(te::math::lerp(srgb_to_linear(a),srgb_to_linear(b),t));}
+    using fml::mix;
+    using fml::lerp;
+    template<std::floating_point T,std::size_t N> requires(N==3||N==4) constexpr vec<T,N> interpolate(const vec<T,N>& a,const vec<T,N>& b,T t){return fml::lerp(a,b,t);}
+    template<std::floating_point T> constexpr vec<T,4> interpolate_premultiplied(vec<T,4> a,vec<T,4> b,T t){return unpremultiply(fml::lerp(premultiply(a),premultiply(b),t));}
+    template<std::floating_point T,std::size_t N> requires(N==3||N==4) constexpr vec<T,N> interpolate_linear_srgb(const vec<T,N>& a,const vec<T,N>& b,T t){return linear_to_srgb(fml::lerp(srgb_to_linear(a),srgb_to_linear(b),t));}
     template<std::floating_point T> constexpr vec<T,4> interpolate_linear_srgba(vec<T,4> a,vec<T,4> b,T t){return linear_to_srgb(interpolate_premultiplied(srgb_to_linear(a),srgb_to_linear(b),t));}
-    template<std::floating_point T,std::size_t N> requires(N==3||N==4) constexpr vec<T,N> interpolate_oklab(const vec<T,N>& a,const vec<T,N>& b,T t){return oklab_to_srgb(te::math::lerp(srgb_to_oklab(a),srgb_to_oklab(b),t));}
-    template<std::floating_point T> constexpr T interpolate_hue(T a,T b,T t){T d=te::math::mod(b-a+T(.5),T(1))-T(.5);return te::math::fract(a+d*t);}
+    template<std::floating_point T,std::size_t N> requires(N==3||N==4) constexpr vec<T,N> interpolate_oklab(const vec<T,N>& a,const vec<T,N>& b,T t){return oklab_to_srgb(fml::lerp(srgb_to_oklab(a),srgb_to_oklab(b),t));}
+    template<std::floating_point T> constexpr T interpolate_hue(T a,T b,T t){T d=fml::mod(b-a+T(.5),T(1))-T(.5);return fml::fract(a+d*t);}
     template<std::floating_point T> constexpr vec<T,3> interpolate_hsv(vec<T,3> a,vec<T,3> b,T t){auto x=rgb_to_hsv(a),y=rgb_to_hsv(b);if(x.y==T(0))x.x=y.x;if(y.y==T(0))y.x=x.x;return hsv_to_rgb(vec<T,3>{interpolate_hue(x.x,y.x,t),std::lerp(x.y,y.y,t),std::lerp(x.z,y.z,t)});}
     template<std::floating_point T> constexpr vec<T,4> interpolate_hsv(vec<T,4> a,vec<T,4> b,T t){return {interpolate_hsv(rgb_channels(a),rgb_channels(b),t),std::lerp(a.w,b.w,t)};}
     template<std::floating_point T> constexpr vec<T,3> interpolate_hsl(vec<T,3> a,vec<T,3> b,T t){auto x=rgb_to_hsl(a),y=rgb_to_hsl(b);if(x.y==T(0))x.x=y.x;if(y.y==T(0))y.x=x.x;return hsl_to_rgb(vec<T,3>{interpolate_hue(x.x,y.x,t),std::lerp(x.y,y.y,t),std::lerp(x.z,y.z,t)});}
@@ -3641,27 +3739,27 @@ namespace te::math::colors {
         template<std::floating_point T> constexpr vec<T,3> set_lum(vec<T,3> c,T l){return clip_color(c+(l-blend_lum(c)));}
         template<std::floating_point T> constexpr vec<T,3> set_sat(vec<T,3> c,T s){std::size_t lo=0,mid=1,hi=2;if(c[lo]>c[mid])std::swap(lo,mid);if(c[mid]>c[hi])std::swap(mid,hi);if(c[lo]>c[mid])std::swap(lo,mid);vec<T,3> r{};if(c[hi]>c[lo]){r[mid]=(c[mid]-c[lo])*s/(c[hi]-c[lo]);r[hi]=s;}return r;}
     }
-    template<blend_mode M,std::floating_point T> TE_MATH_HOT_INLINE constexpr vec<T,3> blend(vec<T,3> backdrop,vec<T,3> source){
+    template<blend_mode M,std::floating_point T> FML_HOT_INLINE constexpr vec<T,3> blend(vec<T,3> backdrop,vec<T,3> source){
         if constexpr(M==blend_mode::hue)return detail::set_lum(detail::set_sat(source,detail::blend_sat(backdrop)),detail::blend_lum(backdrop));
         else if constexpr(M==blend_mode::saturation)return detail::set_lum(detail::set_sat(backdrop,detail::blend_sat(source)),detail::blend_lum(backdrop));
         else if constexpr(M==blend_mode::color)return detail::set_lum(source,detail::blend_lum(backdrop));
         else if constexpr(M==blend_mode::luminosity)return detail::set_lum(backdrop,detail::blend_lum(source));
         else return {detail::blend_lane<M>(backdrop.x,source.x),detail::blend_lane<M>(backdrop.y,source.y),detail::blend_lane<M>(backdrop.z,source.z)};
     }
-    template<blend_mode M,std::floating_point T> TE_MATH_HOT_INLINE constexpr vec<T,4> blend(vec<T,4> backdrop,vec<T,4> source){
+    template<blend_mode M,std::floating_point T> FML_HOT_INLINE constexpr vec<T,4> blend(vec<T,4> backdrop,vec<T,4> source){
         if constexpr(M==blend_mode::normal)return over(source,backdrop);
         else {const T ab=backdrop.w,as=source.w;const auto cb=rgb_channels(backdrop),cs=rgb_channels(source);T ao=as+ab*(T(1)-as);if(ao==T(0))return {};auto rgb=(cs*(as*(T(1)-ab))+blend<M>(cb,cs)*(as*ab)+cb*(ab*(T(1)-as)))/ao;return {rgb,ao};}
     }
     template<std::floating_point T,std::size_t N> requires(N==3||N==4) constexpr vec<T,N> blend(vec<T,N> backdrop,vec<T,N> source,blend_mode mode=blend_mode::normal){
         switch(mode){
-#define TE_MATH_BLEND_CASE(m) case blend_mode::m:return blend<blend_mode::m>(backdrop,source);
-        TE_MATH_BLEND_CASE(normal) TE_MATH_BLEND_CASE(multiply) TE_MATH_BLEND_CASE(screen) TE_MATH_BLEND_CASE(overlay) TE_MATH_BLEND_CASE(darken) TE_MATH_BLEND_CASE(lighten) TE_MATH_BLEND_CASE(color_dodge) TE_MATH_BLEND_CASE(color_burn) TE_MATH_BLEND_CASE(hard_light) TE_MATH_BLEND_CASE(soft_light) TE_MATH_BLEND_CASE(difference) TE_MATH_BLEND_CASE(exclusion) TE_MATH_BLEND_CASE(hue) TE_MATH_BLEND_CASE(saturation) TE_MATH_BLEND_CASE(color) TE_MATH_BLEND_CASE(luminosity)
-#undef TE_MATH_BLEND_CASE
+#define FML_BLEND_CASE(m) case blend_mode::m:return blend<blend_mode::m>(backdrop,source);
+        FML_BLEND_CASE(normal) FML_BLEND_CASE(multiply) FML_BLEND_CASE(screen) FML_BLEND_CASE(overlay) FML_BLEND_CASE(darken) FML_BLEND_CASE(lighten) FML_BLEND_CASE(color_dodge) FML_BLEND_CASE(color_burn) FML_BLEND_CASE(hard_light) FML_BLEND_CASE(soft_light) FML_BLEND_CASE(difference) FML_BLEND_CASE(exclusion) FML_BLEND_CASE(hue) FML_BLEND_CASE(saturation) FML_BLEND_CASE(color) FML_BLEND_CASE(luminosity)
+#undef FML_BLEND_CASE
         } return blend<blend_mode::normal>(backdrop,source);
     }
-#define TE_MATH_BLEND_NAME(m) template<std::floating_point T,std::size_t N> requires(N==3||N==4) TE_MATH_HOT_INLINE constexpr vec<T,N> blend_##m(vec<T,N> b,vec<T,N> s){return blend<blend_mode::m>(b,s);}
-    TE_MATH_BLEND_NAME(normal) TE_MATH_BLEND_NAME(multiply) TE_MATH_BLEND_NAME(screen) TE_MATH_BLEND_NAME(overlay) TE_MATH_BLEND_NAME(darken) TE_MATH_BLEND_NAME(lighten) TE_MATH_BLEND_NAME(color_dodge) TE_MATH_BLEND_NAME(color_burn) TE_MATH_BLEND_NAME(hard_light) TE_MATH_BLEND_NAME(soft_light) TE_MATH_BLEND_NAME(difference) TE_MATH_BLEND_NAME(exclusion) TE_MATH_BLEND_NAME(hue) TE_MATH_BLEND_NAME(saturation) TE_MATH_BLEND_NAME(color) TE_MATH_BLEND_NAME(luminosity)
-#undef TE_MATH_BLEND_NAME
+#define FML_BLEND_NAME(m) template<std::floating_point T,std::size_t N> requires(N==3||N==4) FML_HOT_INLINE constexpr vec<T,N> blend_##m(vec<T,N> b,vec<T,N> s){return blend<blend_mode::m>(b,s);}
+    FML_BLEND_NAME(normal) FML_BLEND_NAME(multiply) FML_BLEND_NAME(screen) FML_BLEND_NAME(overlay) FML_BLEND_NAME(darken) FML_BLEND_NAME(lighten) FML_BLEND_NAME(color_dodge) FML_BLEND_NAME(color_burn) FML_BLEND_NAME(hard_light) FML_BLEND_NAME(soft_light) FML_BLEND_NAME(difference) FML_BLEND_NAME(exclusion) FML_BLEND_NAME(hue) FML_BLEND_NAME(saturation) FML_BLEND_NAME(color) FML_BLEND_NAME(luminosity)
+#undef FML_BLEND_NAME
     enum class composite_mode {clear,source,destination,source_over,destination_over,source_in,destination_in,source_out,destination_out,source_atop,destination_atop,xor_,plus};
     template<composite_mode M,std::floating_point T> constexpr vec<T,4> composite_premultiplied(vec<T,4> source,vec<T,4> destination){
         T as=source.w,ad=destination.w;
@@ -3677,11 +3775,11 @@ namespace te::math::colors {
         else if constexpr(M==composite_mode::source_atop)return source*ad+destination*(T(1)-as);
         else if constexpr(M==composite_mode::destination_atop)return source*(T(1)-ad)+destination*as;
         else if constexpr(M==composite_mode::xor_)return source*(T(1)-ad)+destination*(T(1)-as);
-        else return te::math::saturate(source+destination);
+        else return fml::saturate(source+destination);
     }
     template<composite_mode M,std::floating_point T> constexpr vec<T,4> composite(vec<T,4> source,vec<T,4> destination){return unpremultiply(composite_premultiplied<M>(premultiply(source),premultiply(destination)));}
 }
-namespace te::math {
+namespace fml {
     using colors::rgb_channels;using colors::with_alpha;using colors::invert;using colors::invert_alpha;
     using colors::luminance;using colors::grayscale;using colors::grayscale_average;using colors::grayscale_lightness;using colors::grayscale_srgb;using colors::sepia;
     using colors::adjust_brightness;using colors::adjust_contrast;using colors::adjust_gamma;using colors::adjust_hue;using colors::adjust_saturation;using colors::exposure;
@@ -3694,7 +3792,7 @@ namespace te::math {
     using colors::composite_mode;using colors::composite;using colors::composite_premultiplied;
 }
 
-namespace te::math {
+namespace fml {
     namespace detail {
         template<unsigned... B> constexpr auto packed_offsets() {
             std::array<unsigned,sizeof...(B)> offsets{};
@@ -3747,21 +3845,21 @@ namespace te::math {
     constexpr float unpack_unorm1x16(std::uint16_t x){return float(x)*(1.f/65535.f);}
     constexpr float unpack_snorm1x8(std::uint8_t x){return std::max(-1.f,float(std::bit_cast<std::int8_t>(x))*(1.f/127.f));}
     constexpr float unpack_snorm1x16(std::uint16_t x){return std::max(-1.f,float(std::bit_cast<std::int16_t>(x))*(1.f/32767.f));}
-#define TE_MATH_NORM_FORMAT(name,ret,N,kind,...) \
+#define FML_NORM_FORMAT(name,ret,N,kind,...) \
     template<std::floating_point T> constexpr ret pack_##name(const vec<T,N>& v){return ret(pack_##kind##_bits<__VA_ARGS__>(v));}\
     constexpr vec<float,N> unpack_##name(ret p){return unpack_##kind##_bits<__VA_ARGS__>(p);}
-    TE_MATH_NORM_FORMAT(unorm2x8,std::uint16_t,2,unorm,8,8)
-    TE_MATH_NORM_FORMAT(snorm2x8,std::uint16_t,2,snorm,8,8)
-    TE_MATH_NORM_FORMAT(unorm4x16,std::uint64_t,4,unorm,16,16,16,16)
-    TE_MATH_NORM_FORMAT(snorm4x16,std::uint64_t,4,snorm,16,16,16,16)
-    TE_MATH_NORM_FORMAT(unorm3x10_1x2,std::uint32_t,4,unorm,10,10,10,2)
-    TE_MATH_NORM_FORMAT(snorm3x10_1x2,std::uint32_t,4,snorm,10,10,10,2)
-    TE_MATH_NORM_FORMAT(unorm2x4,std::uint8_t,2,unorm,4,4)
-    TE_MATH_NORM_FORMAT(unorm4x4,std::uint16_t,4,unorm,4,4,4,4)
-    TE_MATH_NORM_FORMAT(unorm1x5_1x6_1x5,std::uint16_t,3,unorm,5,6,5)
-    TE_MATH_NORM_FORMAT(unorm3x5_1x1,std::uint16_t,4,unorm,5,5,5,1)
-    TE_MATH_NORM_FORMAT(unorm2x3_1x2,std::uint8_t,3,unorm,3,3,2)
-#undef TE_MATH_NORM_FORMAT
+    FML_NORM_FORMAT(unorm2x8,std::uint16_t,2,unorm,8,8)
+    FML_NORM_FORMAT(snorm2x8,std::uint16_t,2,snorm,8,8)
+    FML_NORM_FORMAT(unorm4x16,std::uint64_t,4,unorm,16,16,16,16)
+    FML_NORM_FORMAT(snorm4x16,std::uint64_t,4,snorm,16,16,16,16)
+    FML_NORM_FORMAT(unorm3x10_1x2,std::uint32_t,4,unorm,10,10,10,2)
+    FML_NORM_FORMAT(snorm3x10_1x2,std::uint32_t,4,snorm,10,10,10,2)
+    FML_NORM_FORMAT(unorm2x4,std::uint8_t,2,unorm,4,4)
+    FML_NORM_FORMAT(unorm4x4,std::uint16_t,4,unorm,4,4,4,4)
+    FML_NORM_FORMAT(unorm1x5_1x6_1x5,std::uint16_t,3,unorm,5,6,5)
+    FML_NORM_FORMAT(unorm3x5_1x1,std::uint16_t,4,unorm,5,5,5,1)
+    FML_NORM_FORMAT(unorm2x3_1x2,std::uint8_t,3,unorm,3,3,2)
+#undef FML_NORM_FORMAT
     template<std::integral Out,std::integral T,std::size_t N> requires(scalar<Out>&&scalar<T>&&sizeof(Out)==sizeof(T)*N) constexpr Out pack_integer(const vec<T,N>& v){using U=std::make_unsigned_t<Out>;using L=std::make_unsigned_t<T>;U p=0;for(std::size_t i=0;i<N;++i)p|=U(U(L(v[i]))<<(sizeof(T)*8*i));return std::bit_cast<Out>(p);}
     template<std::integral T,std::size_t N,std::integral In> requires(scalar<T>&&scalar<In>&&sizeof(In)==sizeof(T)*N) constexpr vec<T,N> unpack_integer(In p){
         if constexpr((N==2||N==4) && std::endian::native==std::endian::little && sizeof(vec<T,N>)==sizeof(In) && std::is_trivially_copyable_v<vec<T,N>>){
@@ -3769,14 +3867,14 @@ namespace te::math {
         }
         using U=std::make_unsigned_t<In>;using L=std::make_unsigned_t<T>;return generate<T,N>([&](auto i){return std::bit_cast<T>(L(U(p)>>(sizeof(T)*8*i)));});
     }
-#define TE_MATH_INT_FORMAT(name,ret,T,N) constexpr ret pack_##name(const vec<T,N>& v){return pack_integer<ret>(v);}\
+#define FML_INT_FORMAT(name,ret,T,N) constexpr ret pack_##name(const vec<T,N>& v){return pack_integer<ret>(v);}\
     constexpr vec<T,N> unpack_##name(ret p){return unpack_integer<T,N>(p);}
-    TE_MATH_INT_FORMAT(int2x8,std::int16_t,std::int8_t,2) TE_MATH_INT_FORMAT(uint2x8,std::uint16_t,std::uint8_t,2)
-    TE_MATH_INT_FORMAT(int4x8,std::int32_t,std::int8_t,4) TE_MATH_INT_FORMAT(uint4x8,std::uint32_t,std::uint8_t,4)
-    TE_MATH_INT_FORMAT(int2x16,std::int32_t,std::int16_t,2) TE_MATH_INT_FORMAT(uint2x16,std::uint32_t,std::uint16_t,2)
-    TE_MATH_INT_FORMAT(int4x16,std::int64_t,std::int16_t,4) TE_MATH_INT_FORMAT(uint4x16,std::uint64_t,std::uint16_t,4)
-    TE_MATH_INT_FORMAT(int2x32,std::int64_t,std::int32_t,2) TE_MATH_INT_FORMAT(uint2x32,std::uint64_t,std::uint32_t,2)
-#undef TE_MATH_INT_FORMAT
+    FML_INT_FORMAT(int2x8,std::int16_t,std::int8_t,2) FML_INT_FORMAT(uint2x8,std::uint16_t,std::uint8_t,2)
+    FML_INT_FORMAT(int4x8,std::int32_t,std::int8_t,4) FML_INT_FORMAT(uint4x8,std::uint32_t,std::uint8_t,4)
+    FML_INT_FORMAT(int2x16,std::int32_t,std::int16_t,2) FML_INT_FORMAT(uint2x16,std::uint32_t,std::uint16_t,2)
+    FML_INT_FORMAT(int4x16,std::int64_t,std::int16_t,4) FML_INT_FORMAT(uint4x16,std::uint64_t,std::uint16_t,4)
+    FML_INT_FORMAT(int2x32,std::int64_t,std::int32_t,2) FML_INT_FORMAT(uint2x32,std::uint64_t,std::uint32_t,2)
+#undef FML_INT_FORMAT
     constexpr std::uint32_t pack_u3x10_1x2(vec4ui v){return (v.x&1023u)|((v.y&1023u)<<10)|((v.z&1023u)<<20)|((v.w&3u)<<30);}
     constexpr vec4ui unpack_u3x10_1x2(std::uint32_t p){return {p&1023u,(p>>10)&1023u,(p>>20)&1023u,p>>30};}
     constexpr std::uint32_t pack_i3x10_1x2(vec4i v){return pack_u3x10_1x2(v.template cast<std::uint32_t>());}
@@ -3795,7 +3893,7 @@ namespace te::math {
     constexpr vec3f unpack_f2x11_1x10(std::uint32_t p){return {detail::unpack_ufloat<6>(p&2047u),detail::unpack_ufloat<6>((p>>11)&2047u),detail::unpack_ufloat<5>(p>>22)};}
     constexpr std::uint32_t pack_f3x9_e1x5(vec3f v){v=generate<float,3>([&](auto i){return std::isnan(v[i])?0.f:std::clamp(v[i],0.f,65408.f);});float m=comp_max(v);if(m==0)return 0;int e=0;std::frexp(m,&e);e=std::clamp(e+15,0,31);float scale=std::ldexp(1.f,24-e);if(std::round(m*scale)>=512.f&&e<31){++e;scale*=.5f;}auto q=[&](float x){return std::uint32_t(std::round(x*scale));};return q(v.x)|(q(v.y)<<9)|(q(v.z)<<18)|(std::uint32_t(e)<<27);}
     constexpr vec3f unpack_f3x9_e1x5(std::uint32_t p){return vec3f{float(p&511u),float((p>>9)&511u),float((p>>18)&511u)}*std::ldexp(1.f,int(p>>27)-24);}
-    template<std::floating_point T,std::size_t N> constexpr vec<T,N> mod(const vec<T,N>& a,std::type_identity_t<T> b){return generate<T,N>([&](auto i){return te::math::mod(a[i],b);});}
+    template<std::floating_point T,std::size_t N> constexpr vec<T,N> mod(const vec<T,N>& a,std::type_identity_t<T> b){return generate<T,N>([&](auto i){return fml::mod(a[i],b);});}
     template<std::floating_point T,std::size_t N> constexpr mask<N> isfinite(const vec<T,N>& a){mask<N> r{};for(std::size_t i=0;i<N;++i)r[i]=std::isfinite(a[i]);return r;}
     template<std::floating_point T> constexpr bool isfinite(T x){return std::isfinite(x);}
     template<std::floating_point T> constexpr bool isdenormal(T x){return std::fpclassify(x)==FP_SUBNORMAL;}
@@ -3811,16 +3909,16 @@ namespace te::math {
     template<std::floating_point T,std::size_t N> constexpr vec<T,N> fmax(const vec<T,N>& a,const vec<T,N>& b){return generate<T,N>([&](auto i){return std::fmax(a[i],b[i]);});}
     template<std::floating_point T,std::size_t N> constexpr vec<T,N> fmod(const vec<T,N>& a,const vec<T,N>& b){return generate<T,N>([&](auto i){return std::fmod(a[i],b[i]);});}
     template<std::floating_point T,std::size_t N> constexpr vec<T,N> fclamp(const vec<T,N>& a,const vec<T,N>& l,const vec<T,N>& h){return fmin(fmax(a,l),h);}
-    template<scalar T> TE_MATH_HOT_INLINE constexpr T min(T a,T b,T c){return std::min(std::min(a,b),c);}
-    template<scalar T> TE_MATH_HOT_INLINE constexpr T max(T a,T b,T c){return std::max(std::max(a,b),c);}
-    template<scalar T> TE_MATH_HOT_INLINE constexpr T min(T a,T b,T c,T d){return std::min(std::min(a,b),std::min(c,d));}
-    template<scalar T> TE_MATH_HOT_INLINE constexpr T max(T a,T b,T c,T d){return std::max(std::max(a,b),std::max(c,d));}
-    template<scalar T,std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T,N> min(const vec<T,N>& a,const vec<T,N>& b,const vec<T,N>& c){return min(min(a,b),c);}
-    template<scalar T,std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T,N> max(const vec<T,N>& a,const vec<T,N>& b,const vec<T,N>& c){return max(max(a,b),c);}
-    template<scalar T,std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T,N> min(const vec<T,N>& a,const vec<T,N>& b,const vec<T,N>& c,const vec<T,N>& d){return min(min(a,b),min(c,d));}
-    template<scalar T,std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T,N> max(const vec<T,N>& a,const vec<T,N>& b,const vec<T,N>& c,const vec<T,N>& d){return max(max(a,b),max(c,d));}
-    template<std::floating_point T> TE_MATH_HOT_INLINE constexpr T log(T x,T base){return std::log(x)/std::log(base);}
-    template<std::floating_point T,std::size_t N> TE_MATH_HOT_INLINE constexpr vec<T,N> log(const vec<T,N>& x,T base){return generate<T,N>([&](auto i){return log(x[i],base);});}
+    template<scalar T> FML_HOT_INLINE constexpr T min(T a,T b,T c){return std::min(std::min(a,b),c);}
+    template<scalar T> FML_HOT_INLINE constexpr T max(T a,T b,T c){return std::max(std::max(a,b),c);}
+    template<scalar T> FML_HOT_INLINE constexpr T min(T a,T b,T c,T d){return std::min(std::min(a,b),std::min(c,d));}
+    template<scalar T> FML_HOT_INLINE constexpr T max(T a,T b,T c,T d){return std::max(std::max(a,b),std::max(c,d));}
+    template<scalar T,std::size_t N> FML_HOT_INLINE constexpr vec<T,N> min(const vec<T,N>& a,const vec<T,N>& b,const vec<T,N>& c){return min(min(a,b),c);}
+    template<scalar T,std::size_t N> FML_HOT_INLINE constexpr vec<T,N> max(const vec<T,N>& a,const vec<T,N>& b,const vec<T,N>& c){return max(max(a,b),c);}
+    template<scalar T,std::size_t N> FML_HOT_INLINE constexpr vec<T,N> min(const vec<T,N>& a,const vec<T,N>& b,const vec<T,N>& c,const vec<T,N>& d){return min(min(a,b),min(c,d));}
+    template<scalar T,std::size_t N> FML_HOT_INLINE constexpr vec<T,N> max(const vec<T,N>& a,const vec<T,N>& b,const vec<T,N>& c,const vec<T,N>& d){return max(max(a,b),max(c,d));}
+    template<std::floating_point T> FML_HOT_INLINE constexpr T log(T x,T base){return std::log(x)/std::log(base);}
+    template<std::floating_point T,std::size_t N> FML_HOT_INLINE constexpr vec<T,N> log(const vec<T,N>& x,T base){return generate<T,N>([&](auto i){return log(x[i],base);});}
     template<std::floating_point T> constexpr T wrap_angle(T a){return mod(a,TAU<T>);}
     template<std::floating_point T> constexpr T mirror_clamp(T a){return std::min(std::abs(a),T(1));}
     template<std::floating_point T,std::size_t N> constexpr vec<T,N> mirror_clamp(const vec<T,N>& a){return min(abs(a),T(1));}
@@ -3840,16 +3938,16 @@ namespace te::math {
     template<std::floating_point T> constexpr T acoth(T x){return std::atanh(T(1)/x);}
     template<std::floating_point T> constexpr T asech(T x){return std::acosh(T(1)/x);}
     template<std::floating_point T> constexpr T acsch(T x){return std::asinh(T(1)/x);}
-#define TE_MATH_RECIP_VEC(fn) template<std::floating_point T,std::size_t N> constexpr vec<T,N> fn(const vec<T,N>& x){return generate<T,N>([&](auto i){return fn(x[i]);});}
-    TE_MATH_RECIP_VEC(cot) TE_MATH_RECIP_VEC(sec) TE_MATH_RECIP_VEC(csc) TE_MATH_RECIP_VEC(acot) TE_MATH_RECIP_VEC(asec) TE_MATH_RECIP_VEC(acsc)
-    TE_MATH_RECIP_VEC(coth) TE_MATH_RECIP_VEC(sech) TE_MATH_RECIP_VEC(csch) TE_MATH_RECIP_VEC(acoth) TE_MATH_RECIP_VEC(asech) TE_MATH_RECIP_VEC(acsch)
-#undef TE_MATH_RECIP_VEC
+#define FML_RECIP_VEC(fn) template<std::floating_point T,std::size_t N> constexpr vec<T,N> fn(const vec<T,N>& x){return generate<T,N>([&](auto i){return fn(x[i]);});}
+    FML_RECIP_VEC(cot) FML_RECIP_VEC(sec) FML_RECIP_VEC(csc) FML_RECIP_VEC(acot) FML_RECIP_VEC(asec) FML_RECIP_VEC(acsc)
+    FML_RECIP_VEC(coth) FML_RECIP_VEC(sech) FML_RECIP_VEC(csch) FML_RECIP_VEC(acoth) FML_RECIP_VEC(asech) FML_RECIP_VEC(acsch)
+#undef FML_RECIP_VEC
     template<unsigned Power,std::floating_point T> constexpr T polynomial_ease_in(T t){static_assert(Power>0);T r=t;for(unsigned i=1;i<Power;++i)r*=t;return r;}
     template<unsigned Power,std::floating_point T> constexpr T polynomial_ease_out(T t){return T(1)-polynomial_ease_in<Power>(T(1)-t);}
     template<unsigned Power,std::floating_point T> constexpr T polynomial_ease_in_out(T t){return t<T(.5)?polynomial_ease_in<Power>(T(2)*t)*T(.5):T(1)-polynomial_ease_in<Power>(T(2)*(T(1)-t))*T(.5);}
-#define TE_MATH_EASE(name,p) template<std::floating_point T> constexpr T name##_ease_in(T x){return polynomial_ease_in<p>(x);} template<std::floating_point T> constexpr T name##_ease_out(T x){return polynomial_ease_out<p>(x);} template<std::floating_point T> constexpr T name##_ease_in_out(T x){return polynomial_ease_in_out<p>(x);}
-    TE_MATH_EASE(quadratic,2) TE_MATH_EASE(cubic,3) TE_MATH_EASE(quartic,4) TE_MATH_EASE(quintic,5)
-#undef TE_MATH_EASE
+#define FML_EASE(name,p) template<std::floating_point T> constexpr T name##_ease_in(T x){return polynomial_ease_in<p>(x);} template<std::floating_point T> constexpr T name##_ease_out(T x){return polynomial_ease_out<p>(x);} template<std::floating_point T> constexpr T name##_ease_in_out(T x){return polynomial_ease_in_out<p>(x);}
+    FML_EASE(quadratic,2) FML_EASE(cubic,3) FML_EASE(quartic,4) FML_EASE(quintic,5)
+#undef FML_EASE
     template<std::floating_point T> constexpr T sine_ease_in(T x){return T(1)-std::cos(x*HALF_PI<T>);}
     template<std::floating_point T> constexpr T sine_ease_out(T x){return std::sin(x*HALF_PI<T>);}
     template<std::floating_point T> constexpr T sine_ease_in_out(T x){return (T(1)-std::cos(x*PI<T>))*T(.5);}
@@ -3871,16 +3969,34 @@ namespace te::math {
     enum class rotation_axis {x,y,z};
     template<rotation_axis A,std::floating_point T> constexpr mat<T,3> euler_axis_matrix(T a){T c=std::cos(a),s=std::sin(a);if constexpr(A==rotation_axis::x)return {1,0,0,0,c,s,0,-s,c};else if constexpr(A==rotation_axis::y)return {c,0,-s,0,1,0,s,0,c};else return {c,s,0,-s,c,0,0,0,1};}
     template<rotation_axis... A,std::floating_point T> requires(sizeof...(A)>=1) constexpr mat<T,4> euler_matrix(const std::array<T,sizeof...(A)>& angles){std::size_t i=0;mat<T,3> m(T(1));((m=m*euler_axis_matrix<A>(angles[i++])),...);return m.template cast<T,4,4>();}
-    template<std::floating_point T> constexpr mat<T,4> euler_angle_x(T a){return euler_axis_matrix<rotation_axis::x>(a).template cast<T,4,4>();}
-    template<std::floating_point T> constexpr mat<T,4> euler_angle_y(T a){return euler_axis_matrix<rotation_axis::y>(a).template cast<T,4,4>();}
-    template<std::floating_point T> constexpr mat<T,4> euler_angle_z(T a){return euler_axis_matrix<rotation_axis::z>(a).template cast<T,4,4>();}
-#define TE_MATH_EULER2(name,a,b) template<std::floating_point T> constexpr mat<T,4> euler_angle_##name(T x,T y){return (euler_axis_matrix<rotation_axis::a>(x)*euler_axis_matrix<rotation_axis::b>(y)).template cast<T,4,4>();}
-    TE_MATH_EULER2(xy,x,y) TE_MATH_EULER2(xz,x,z) TE_MATH_EULER2(yx,y,x) TE_MATH_EULER2(yz,y,z) TE_MATH_EULER2(zx,z,x) TE_MATH_EULER2(zy,z,y)
-#undef TE_MATH_EULER2
-#define TE_MATH_EULER3(name,a,b,c) template<std::floating_point T> constexpr mat<T,4> euler_angle_##name(T x,T y,T z){return (euler_axis_matrix<rotation_axis::a>(x)*euler_axis_matrix<rotation_axis::b>(y)*euler_axis_matrix<rotation_axis::c>(z)).template cast<T,4,4>();}
-    TE_MATH_EULER3(xyz,x,y,z) TE_MATH_EULER3(xzy,x,z,y) TE_MATH_EULER3(yxz,y,x,z) TE_MATH_EULER3(yzx,y,z,x) TE_MATH_EULER3(zxy,z,x,y) TE_MATH_EULER3(zyx,z,y,x)
-    TE_MATH_EULER3(xyx,x,y,x) TE_MATH_EULER3(xzx,x,z,x) TE_MATH_EULER3(yxy,y,x,y) TE_MATH_EULER3(yzy,y,z,y) TE_MATH_EULER3(zxz,z,x,z) TE_MATH_EULER3(zyz,z,y,z)
-#undef TE_MATH_EULER3
+    template<std::floating_point T> constexpr mat<T,4> euler_angle_x(T a) {
+        if constexpr (!std::same_as<T,double>) return euler_axis_matrix<rotation_axis::x>(a).template cast<T,4,4>();
+        else {
+        const T c=std::cos(a),s=std::sin(a);
+        return {vec<T,4>{1,0,0,0},vec<T,4>{0,c,s,0},vec<T,4>{0,-s,c,0},vec<T,4>{0,0,0,1}};
+        }
+    }
+    template<std::floating_point T> constexpr mat<T,4> euler_angle_y(T a) {
+        if constexpr (!std::same_as<T,double>) return euler_axis_matrix<rotation_axis::y>(a).template cast<T,4,4>();
+        else {
+        const T c=std::cos(a),s=std::sin(a);
+        return {vec<T,4>{c,0,-s,0},vec<T,4>{0,1,0,0},vec<T,4>{s,0,c,0},vec<T,4>{0,0,0,1}};
+        }
+    }
+    template<std::floating_point T> constexpr mat<T,4> euler_angle_z(T a) {
+        if constexpr (!std::same_as<T,double>) return euler_axis_matrix<rotation_axis::z>(a).template cast<T,4,4>();
+        else {
+        const T c=std::cos(a),s=std::sin(a);
+        return {vec<T,4>{c,s,0,0},vec<T,4>{-s,c,0,0},vec<T,4>{0,0,1,0},vec<T,4>{0,0,0,1}};
+        }
+    }
+#define FML_EULER2(name,a,b) template<std::floating_point T> constexpr mat<T,4> euler_angle_##name(T x,T y){return (euler_axis_matrix<rotation_axis::a>(x)*euler_axis_matrix<rotation_axis::b>(y)).template cast<T,4,4>();}
+    FML_EULER2(xy,x,y) FML_EULER2(xz,x,z) FML_EULER2(yx,y,x) FML_EULER2(yz,y,z) FML_EULER2(zx,z,x) FML_EULER2(zy,z,y)
+#undef FML_EULER2
+#define FML_EULER3(name,a,b,c) template<std::floating_point T> constexpr mat<T,4> euler_angle_##name(T x,T y,T z){return (euler_axis_matrix<rotation_axis::a>(x)*euler_axis_matrix<rotation_axis::b>(y)*euler_axis_matrix<rotation_axis::c>(z)).template cast<T,4,4>();}
+    FML_EULER3(xyz,x,y,z) FML_EULER3(xzy,x,z,y) FML_EULER3(yxz,y,x,z) FML_EULER3(yzx,y,z,x) FML_EULER3(zxy,z,x,y) FML_EULER3(zyx,z,y,x)
+    FML_EULER3(xyx,x,y,x) FML_EULER3(xzx,x,z,x) FML_EULER3(yxy,y,x,y) FML_EULER3(yzy,y,z,y) FML_EULER3(zxz,z,x,z) FML_EULER3(zyz,z,y,z)
+#undef FML_EULER3
     template<std::floating_point T> constexpr mat<T,4> yaw_pitch_roll(T y,T p,T r){return euler_angle_yxz(y,p,r);}
     template<std::floating_point T> constexpr T pitch(quat_t<T> q){T y=T(2)*(q.y*q.z+q.w*q.x),x=q.w*q.w-q.x*q.x-q.y*q.y+q.z*q.z;if(std::abs(x)<=EPSILON<T>&&std::abs(y)<=EPSILON<T>)return T(2)*std::atan2(q.x,q.w);return std::atan2(y,x);}
     template<std::floating_point T> constexpr T yaw(quat_t<T> q){return std::asin(std::clamp(T(2)*(q.w*q.y-q.x*q.z),T(-1),T(1)));}
@@ -3902,29 +4018,49 @@ namespace te::math {
     template<std::floating_point T> constexpr vec<T,3> project(const vec<T,3>& p,const mat<T,4>& m,const mat<T,4>& q,const vec<T,4>& v){return project_zo(p,m,q,v);}
     template<std::floating_point T> constexpr vec<T,3> unproject(const vec<T,3>& p,const mat<T,4>& m,const mat<T,4>& q,const vec<T,4>& v){return unproject_zo(p,m,q,v);}
     template<std::floating_point T> constexpr mat<T,4> pick_matrix(const vec<T,2>& center,const vec<T,2>& delta,const vec<T,4>& viewport){assert(delta.x>0&&delta.y>0);vec<T,3> tr{(viewport.z-T(2)*(center.x-viewport.x))/delta.x,(viewport.w-T(2)*(center.y-viewport.y))/delta.y,0};return scale(translation_matrix(tr),vec<T,3>{viewport.z/delta.x,viewport.w/delta.y,1});}
-    template<scalar T,std::size_t C,std::size_t R> TE_MATH_HOT_INLINE constexpr mat<T,C,R> diagonal_matrix(const vec<T,std::min(C,R)>& v) {
+    template<scalar T,std::size_t C,std::size_t R> FML_HOT_INLINE constexpr mat<T,C,R> diagonal_matrix(const vec<T,std::min(C,R)>& v) {
         if constexpr(small_dimension<C> && small_dimension<R>) return detail::diagonal_small_matrix<T,C,R>(v,std::make_index_sequence<C>{});
         else {mat<T,C,R> m{};for(std::size_t i=0;i<std::min(C,R);++i)m[i][i]=v[i];return m;}
     }
     template<scalar T> constexpr mat<T,3> matrix_cross3(vec<T,3> v){return {T(0),v.z,-v.y,-v.z,T(0),v.x,v.y,-v.x,T(0)};}
-    template<std::floating_point T> constexpr mat<T,4> matrix_cross4(vec<T,3> v){auto m=matrix_cross3(v).template cast<T,4,4>();m[3][3]=0;return m;}
+    template<std::floating_point T> constexpr mat<T,4> matrix_cross4(vec<T,3> v) {
+        return {vec<T,4>{0,v.z,-v.y,0},vec<T,4>{-v.z,0,v.x,0},
+                vec<T,4>{v.y,-v.x,0,0},vec<T,4>{0,0,0,0}};
+    }
     template<std::floating_point T> constexpr vec<T,3> triangle_normal(vec<T,3> a,vec<T,3> b,vec<T,3> c){return normalize(cross(b-a,c-a));}
     template<scalar T> constexpr T mixed_product(vec<T,3> a,vec<T,3> b,vec<T,3> c){return dot(a,cross(b,c));}
     template<std::floating_point T,std::size_t N> constexpr T normalize_dot(const vec<T,N>& a,const vec<T,N>& b){return dot(normalize(a),normalize(b));}
     template<scalar T,std::size_t N> constexpr vec<T,N> make_vector(const T* p){return generate<T,N>([&](auto i){return p[i];});}
-    template<scalar T,std::size_t C,std::size_t R=C> constexpr mat<T,C,R> make_matrix(const T* p){mat<T,C,R> m{};for(std::size_t c=0;c<C;++c)for(std::size_t r=0;r<R;++r)m[c][r]=p[c*R+r];return m;}
+    template<scalar T,std::size_t C,std::size_t R=C> FML_HOT_INLINE constexpr mat<T,C,R> make_matrix(const T* p) {
+        if constexpr(small_dimension<C> && small_dimension<R>) {
+            return [&]<std::size_t... I>(std::index_sequence<I...>){
+                return mat<T,C,R>{p[I]...};
+            }(std::make_index_sequence<C*R>{});
+        } else {
+            mat<T,C,R> m{};
+            for(std::size_t c=0;c<C;++c)for(std::size_t r=0;r<R;++r)m[c][r]=p[c*R+r];
+            return m;
+        }
+    }
     template<std::floating_point T> constexpr quat_t<T> make_quaternion_wxyz(const T* p){return {p[0],p[1],p[2],p[3]};}
-    template<scalar T,std::size_t N> constexpr void copy_to(const vec<T,N>& a,T* p){for(std::size_t i=0;i<N;++i)p[i]=a[i];}
-    template<scalar T,std::size_t C,std::size_t R> constexpr void copy_to(const mat<T,C,R>& a,T* p){for(std::size_t c=0;c<C;++c)for(std::size_t r=0;r<R;++r)p[c*R+r]=a[c][r];}
+    template<scalar T,std::size_t N> FML_HOT_INLINE constexpr void copy_to(const vec<T,N>& a,T* p) {
+        if constexpr(small_dimension<N>) detail::for_indices<N>([&](auto i){p[i]=a[i];});
+        else for(std::size_t i=0;i<N;++i)p[i]=a[i];
+    }
+    template<scalar T,std::size_t C,std::size_t R> FML_HOT_INLINE constexpr void copy_to(const mat<T,C,R>& m,T* p) {
+        if constexpr(small_dimension<C> && small_dimension<R> && !(C==2 && R==3 && std::same_as<T,float>))
+            detail::for_indices<C*R>([&](auto i){p[i]=m[i/R][i%R];});
+        else for(std::size_t c=0;c<C;++c)for(std::size_t r=0;r<R;++r)p[c*R+r]=m[c][r];
+    }
 }
-namespace te::math::colors {
+namespace fml::colors {
     template<std::floating_point T> constexpr vec<T,4> invert_rgba(vec<T,4> c){return T(1)-c;}
     template<std::floating_point T> constexpr vec<T,4> pack_rgbm(vec<T,3> c,T range=T(6)){assert(range>0);auto rgb=c/range;T a=std::clamp(std::max(comp_max(rgb),T(1e-6)),T(0),T(1));a=std::ceil(a*T(255))/T(255);return {rgb/a,a};}
     template<std::floating_point T> constexpr vec<T,3> unpack_rgbm(vec<T,4> c,T range=T(6)){return rgb_channels(c)*c.w*range;}
     template<std::floating_point T> constexpr vec<T,3> blend_add(vec<T,3> b,vec<T,3> s){return b+s;}
     template<std::floating_point T> constexpr vec<T,3> blend_subtract(vec<T,3> b,vec<T,3> s){return b-s;}
 }
-namespace te::math {using colors::invert_rgba;using colors::pack_rgbm;using colors::unpack_rgbm;using colors::blend_add;using colors::blend_subtract;}
+namespace fml {using colors::invert_rgba;using colors::pack_rgbm;using colors::unpack_rgbm;using colors::blend_add;using colors::blend_subtract;}
 
-#undef TE_MATH_FLATTEN
-#undef TE_MATH_HOT_INLINE
+#undef FML_FLATTEN
+#undef FML_HOT_INLINE
