@@ -828,7 +828,7 @@ namespace fml {
             }(std::make_index_sequence<N>{});
         }
     }
-    template <std::floating_point T, std::size_t N> requires (small_dimension<N> && std::same_as<T,double>)
+    template <std::floating_point T, std::size_t N> requires (small_dimension<N> && (std::same_as<T,double> || (std::same_as<T,float> && N <= 3)))
     constexpr std::optional<mat<T,N>> try_inverse(const mat<T,N>& a) {
         using W = std::conditional_t<std::same_as<T,float>,double,long double>;
         std::array<std::array<W,2*N>,N> b{};
@@ -874,16 +874,23 @@ namespace fml {
                 r[j][i]=T(x);
             }
         constexpr W tol=W(32*N)*std::numeric_limits<T>::epsilon();
-        for (std::size_t i=0;i<N;++i)
-            for (std::size_t j=0;j<N;++j) {
-                W z=0,y=0;
-                detail::for_indices<N>([&](auto k){
-                    z+=W(a[k][i])*W(r[j][k]);
-                    y+=W(r[k][i])*W(a[j][k]);
-                });
-                const W target=i==j?W(1):W(0);
-                if (!std::isfinite(z)||!std::isfinite(y)||std::abs(z-target)>tol||std::abs(y-target)>tol) return {};
-            }
+        if constexpr (std::same_as<T,float>) {
+            // Both products are accumulated in double, with the original
+            // left-to-right order, using the fixed-size matrix kernels.
+            const mat<W,N> aw(a), rw(r);
+            if (!is_identity(aw*rw,tol) || !is_identity(rw*aw,tol)) return {};
+        } else {
+            for (std::size_t i=0;i<N;++i)
+                for (std::size_t j=0;j<N;++j) {
+                    W z=0,y=0;
+                    detail::for_indices<N>([&](auto k){
+                        z+=W(a[k][i])*W(r[j][k]);
+                        y+=W(r[k][i])*W(a[j][k]);
+                    });
+                    const W target=i==j?W(1):W(0);
+                    if (!std::isfinite(z)||!std::isfinite(y)||std::abs(z-target)>tol||std::abs(y-target)>tol) return {};
+                }
+        }
         return r;
     }
     template <std::floating_point T> struct quat_t {
@@ -1133,9 +1140,11 @@ namespace fml {
         else return generate<T, C>([&](auto i) { return dot(a, b[i]); });
     }
     template <scalar T, std::size_t C, std::size_t R> FML_HOT_INLINE constexpr mat<T, C, R> outer_product(vec<T, R> a, vec<T, C> b) {
-        // Preserve the compact loop for two-row matrices. Three-/four-row
-        // products benefit from direct construction, particularly narrow lanes.
-        if constexpr (C==3 && R==4 && std::integral<T> && sizeof(T)==8)
+        // Construct small floating-point squares directly to expose independent
+        // products across all columns. Keep the compact loop for other shapes.
+        if constexpr (small_dimension<C> && R == C && (std::same_as<T,float> || std::same_as<T,double>))
+            return detail::outer_small(a,b,std::make_index_sequence<C>{});
+        else if constexpr (C==3 && R==4 && std::integral<T> && sizeof(T)==8)
             return {a*b.x,a*b.y,a*b.z};
         else if constexpr ((C==3 && R==4) || (C==4 && R==3) ||
                            (C<=4 && R>=3 && R<=4 && sizeof(T)<=2))
@@ -1449,7 +1458,7 @@ namespace fml {
         const auto v = (q.xyz() / r) * (magnitude * std::sin(theta));
         return {magnitude * std::cos(theta), v.x, v.y, v.z};
     }
-    template <std::floating_point T> constexpr quat_t<T> sqrt(quat_t<T> q) {
+    template <std::floating_point T> FML_HOT_INLINE constexpr quat_t<T> sqrt(quat_t<T> q) {
         T r = length_robust(q.xyz());
         if (r == 0) {
             if (q.w < 0)
@@ -1563,6 +1572,28 @@ namespace fml {
 
 }
 
+namespace fml::detail {
+    // The clipped product fits in 16 bits. Widen it only after the
+    // binary32 multiplication, so adding a half cannot round a value
+    // just below the first midpoint up to one.
+    template<unsigned B,bool Signed,std::floating_point T>
+    constexpr std::uint32_t pack_norm_lane(T x) {
+        constexpr std::uint32_t mask=(1u<<B)-1;
+        constexpr T k=T(Signed ? (1u<<(B-1))-1 : mask);
+        if constexpr (std::same_as<T,float> && B<=16) {
+            if constexpr (Signed) x=std::isnan(x) ? 0.f : std::clamp(x,-1.f,1.f);
+            else x=std::min(x>0.f ? x : 0.f,1.f);
+            const double scaled=double(x*k);
+            const double bias=Signed ? std::copysign(0.5,scaled) : 0.5;
+            return std::uint32_t(std::int32_t(scaled+bias))&mask;
+        } else {
+            if (std::isnan(x)) return 0;
+            const T scaled=std::clamp(x,Signed?T(-1):T(0),T(1))*k;
+            return std::uint32_t(std::int32_t(std::round(scaled)))&mask;
+        }
+    }
+}
+
 namespace fml::colors::detail {
     inline constexpr double srgb_encoded_threshold = 0.04045;
     inline constexpr double srgb_linear_threshold = 0.0031308;
@@ -1643,8 +1674,8 @@ namespace fml::colors {
     template <std::floating_point T> constexpr T luminance(vec<T, 3> c) {
         return dot(c, vec<T, 3>{T(.2126), T(.7152), T(.0722)});
     }
-    template <std::floating_point T> constexpr vec<T, 3> rgb_to_hsv(vec<T, 3> c) {
-        T hi = std::max({c.x, c.y, c.z}), lo = std::min({c.x, c.y, c.z}), d = hi - lo, h = 0;
+    template <std::floating_point T> FML_HOT_INLINE constexpr vec<T, 3> rgb_to_hsv(vec<T, 3> c) {
+        T hi = std::max(std::max(c.x, c.y), c.z), lo = std::min(std::min(c.x, c.y), c.z), d = hi - lo, h = 0;
         if (d != 0) {
             if (hi == c.x)
                 h = (c.y - c.z) / d;
@@ -1662,24 +1693,29 @@ namespace fml::colors {
         T h = c.x - std::floor(c.x);
         auto f = [&](T o) {
             T x = h + o;
-            x -= std::floor(x);
+            // h is in [0, 1], including when negative near-zero hues round up.
+            // At zero offset the triangular wave already agrees at both endpoints.
+            if (o != T(0)) {
+                if constexpr (std::same_as<T, float>) x -= T(x >= T(1));
+                else x -= std::floor(x);
+            }
             return c.z * (T(1) - c.y * (T(1) - std::clamp(std::abs(x * T(6) - T(3)) - T(1), T(0), T(1))));
         };
         return {f(0), f(T(2) / 3), f(T(1) / 3)};
     }
-    template <std::floating_point T> constexpr vec<T, 3> rgb_to_hsl(vec<T, 3> c) {
-        const T hi=std::max({c.x,c.y,c.z}), lo=std::min({c.x,c.y,c.z}), d=hi-lo;
-        T h=0;
-        if(d!=0) {
-            if(hi==c.x) h=(c.y-c.z)/d;
-            else if(hi==c.y) h=(c.z-c.x)/d+2;
-            else h=(c.x-c.y)/d+4;
-            h/=6;
-            if(h<0) h+=1;
-        }
+    template <std::floating_point T> FML_HOT_INLINE constexpr vec<T, 3> rgb_to_hsl(vec<T, 3> c) {
+        const T hi=std::max(std::max(c.x, c.y), c.z), lo=std::min(std::min(c.x, c.y), c.z), d=hi-lo;
         const T l=lo+d/T(2);
+        if (d==0) return {T(0),T(0),l};
         const T denom=l<=T(.5)?hi+lo:(T(1)-hi)+(T(1)-lo);
-        return {h,d==0?T(0):d/denom,l};
+        const T saturation = d/denom;
+        T h;
+        if (hi==c.x) h=(c.y-c.z)/d;
+        else if (hi==c.y) h=(c.z-c.x)/d+2;
+        else h=(c.x-c.y)/d+4;
+        h/=6;
+        if (h<0) h+=1;
+        return {h,saturation,l};
     }
     template <std::floating_point T> constexpr vec<T, 3> hsl_to_rgb(vec<T, 3> c) {
         T v = c.z + c.y * std::min(c.z, T(1) - c.z);
@@ -1738,11 +1774,7 @@ namespace fml::colors {
         return c / (c + T(1));
     }
     template <std::floating_point T> constexpr std::uint32_t pack_rgba8(vec<T, 4> c) {
-        auto u = [](T v) {
-            if (std::isnan(v))
-                return std::uint32_t(0);
-            return std::uint32_t(std::round(std::clamp(v, T(0), T(1)) * T(detail::unorm8_max)));
-        };
+        auto u=[](T v){return fml::detail::pack_norm_lane<8,false>(v);};
         return u(c.x) | (u(c.y) << 8) | (u(c.z) << 16) | (u(c.w) << 24);
     }
     constexpr vec4<> unpack_rgba8(std::uint32_t c) {
@@ -1909,12 +1941,18 @@ namespace fml {
     template <scalar T = float> using mat4x4 = mat4<T>;
     template <std::size_t N> requires(N >= 2) using mask = std::array<bool, N>;
     template <std::size_t N> constexpr bool all(mask<N> m) {
+        if constexpr (N == 2) return m[0] & m[1];
+        if constexpr (N == 3) return (m[0] & m[1]) & m[2];
+        if constexpr (N == 4) return (m[0] & m[1]) & (m[2] & m[3]);
         for (bool b : m)
             if (!b)
                 return false;
         return true;
     }
     template <std::size_t N> constexpr bool any(mask<N> m) {
+        if constexpr (N == 2) return m[0] | m[1];
+        if constexpr (N == 3) return (m[0] | m[1]) | m[2];
+        if constexpr (N == 4) return (m[0] | m[1]) | (m[2] | m[3]);
         for (bool b : m)
             if (b)
                 return true;
@@ -2013,25 +2051,32 @@ namespace fml {
             r += a[i][i];
         return r;
     }
+    namespace detail {
+        // Read only the rotation block, including for a homogeneous transform.
+        template <std::floating_point T, std::size_t N> requires (N == 3 || N == 4)
+        FML_HOT_INLINE constexpr quat_t<T> rotation_block_quat(const mat<T, N>& m) {
+            const T d = ((T(0) + m[0].x) + m[1].y) + m[2].z;
+            if (d > 0) {
+                T s = std::sqrt(d + 1) * 2;
+                return {s / 4, (m[1][2] - m[2][1]) / s, (m[2][0] - m[0][2]) / s, (m[0][1] - m[1][0]) / s};
+            }
+            const auto m00=m[0].x, m11=m[1].y, m22=m[2].z;
+            if (m11 > m00) {
+                if (!(m22 > m11)) {
+                    const T s=std::sqrt(1+m11-m22-m00)*2;
+                    return {(m[2].x-m[0].z)/s, (m[1].x+m[0].y)/s, s/4, (m[1].z+m[2].y)/s};
+                }
+            } else if (!(m22 > m00)) {
+                const T s=std::sqrt(1+m00-m11-m22)*2;
+                return {(m[1].z-m[2].y)/s, s/4, (m[0].y+m[1].x)/s, (m[0].z+m[2].x)/s};
+            }
+            const T s=std::sqrt(1+m22-m00-m11)*2;
+            return {(m[0].y-m[1].x)/s, (m[2].x+m[0].z)/s, (m[2].y+m[1].z)/s, s/4};
+        }
+    }
     template <std::floating_point T>
     constexpr quat_t<T> quat_cast_unit(const mat<T, 3>& m) {
-        T d = trace(m);
-        if (d > 0) {
-            T s = std::sqrt(d + 1) * 2;
-            return {s / 4, (m[1][2] - m[2][1]) / s, (m[2][0] - m[0][2]) / s, (m[0][1] - m[1][0]) / s};
-        }
-        const auto m00=m[0].x, m11=m[1].y, m22=m[2].z;
-        if (m11 > m00) {
-            if (!(m22 > m11)) {
-                const T s=std::sqrt(1+m11-m22-m00)*2;
-                return {(m[2].x-m[0].z)/s, (m[1].x+m[0].y)/s, s/4, (m[1].z+m[2].y)/s};
-            }
-        } else if (!(m22 > m00)) {
-            const T s=std::sqrt(1+m00-m11-m22)*2;
-            return {(m[1].z-m[2].y)/s, s/4, (m[0].y+m[1].x)/s, (m[0].z+m[2].x)/s};
-        }
-        const T s=std::sqrt(1+m22-m00-m11)*2;
-        return {(m[0].y-m[1].x)/s, (m[2].x+m[0].z)/s, (m[2].y+m[1].z)/s, s/4};
+        return detail::rotation_block_quat(m);
     }
     template <std::floating_point T> constexpr mat<T, 4> translation_matrix(vec<T, 3> p) {
         if constexpr (std::same_as<T,double>) {
@@ -2086,10 +2131,24 @@ namespace fml {
         vec<T, 3> origin{}, direction{};
     };
     template <std::floating_point T>
-    constexpr std::optional<std::pair<T, T>> intersect(ray<T> r, aabb<T> b, T lo = 0,
+    FML_HOT_INLINE constexpr std::optional<std::pair<T, T>> intersect(ray<T> r, aabb<T> b, T lo = 0,
                                                        T hi = std::numeric_limits<T>::infinity()) {
         if (lo > hi)
             return {};
+        // A nonparallel ray has three independent slab intervals. Keep both
+        // divisions per axis for rounding, and the original operand order on ties.
+        if (!std::is_constant_evaluated() && r.direction.x != 0 && r.direction.y != 0 && r.direction.z != 0) {
+            const auto a = (b.min - r.origin) / r.direction;
+            const auto z = (b.max - r.origin) / r.direction;
+            lo = std::max(lo, std::min(a.x, z.x));
+            hi = std::min(hi, std::max(z.x, a.x));
+            lo = std::max(lo, std::min(a.y, z.y));
+            hi = std::min(hi, std::max(z.y, a.y));
+            lo = std::max(lo, std::min(a.z, z.z));
+            hi = std::min(hi, std::max(z.z, a.z));
+            if (lo > hi) return {};
+            return std::pair{lo, hi};
+        }
         for (std::size_t i = 0; i < 3; ++i) {
             if (r.direction[i] == 0) {
                 if (r.origin[i] < b.min[i] || r.origin[i] > b.max[i])
@@ -2647,19 +2706,28 @@ namespace fml {
                 return T((a[i] > 0) - (a[i] < 0));
         });
     }
+    namespace detail {
+        template <std::size_t N, class F>
+        FML_HOT_INLINE constexpr mask<N> generate_mask(F fn) {
+            if constexpr (N == 3 || N == 4) {
+                return [&]<std::size_t... I>(std::index_sequence<I...>) {
+                    return mask<N>{bool(fn(I))...};
+                }(std::make_index_sequence<N>{});
+            } else {
+                mask<N> out{};
+                for (std::size_t i = 0; i < N; ++i) out[i] = fn(i);
+                return out;
+            }
+        }
+    }
     template <std::floating_point T, std::size_t N> constexpr mask<N> isnan(const vec<T, N>& a) {
-        mask<N> r{};
-        for (std::size_t i = 0; i < N; ++i)
-            r[i] = std::isnan(a[i]);
-        return r;
+        return detail::generate_mask<N>([&](auto i){ return std::isnan(a[i]); });
     }
     template <std::floating_point T, std::size_t N> constexpr mask<N> isinf(const vec<T, N>& a) {
-        mask<N> r{};
-        for (std::size_t i = 0; i < N; ++i)
-            r[i] = std::isinf(a[i]);
-        return r;
+        return detail::generate_mask<N>([&](auto i){ return std::isinf(a[i]); });
     }
     template <std::size_t N> constexpr mask<N> not_(mask<N> a) {
+        if constexpr (N == 3 || N == 4) return detail::generate_mask<N>([&](auto i){ return !a[i]; });
         for (auto& x : a)
             x = !x;
         return a;
@@ -3494,7 +3562,7 @@ namespace fml {
     template<std::floating_point T,std::size_t N> constexpr T l1_norm(const vec<T,N>& v){return comp_add(abs(v));}
     template<std::floating_point T,std::size_t N> constexpr T l2_norm(const vec<T,N>& v){return length(v);}
     template<std::floating_point T,std::size_t N> constexpr T lx_norm(const vec<T,N>& v,unsigned p){assert(p>0);T s=0;if constexpr(small_dimension<N>) {
-        if(p==1) {for(std::size_t i=0;i<N;++i)s+=std::abs(v[i]);return s;}
+        if(p==1) return l1_norm(v);
         }for(std::size_t i=0;i<N;++i)s+=std::pow(std::abs(v[i]),T(p));return std::pow(s,T(1)/T(p));}
     template<std::floating_point T,std::size_t N> constexpr T linf_norm(const vec<T,N>& v){return comp_max(abs(v));}
     template<scalar T,std::size_t C,std::size_t R> constexpr vec<T,C> row(const mat<T,C,R>& m,std::size_t r){assert(r<R);return generate<T,C>([&](auto c){return m[c][r];});}
@@ -3534,7 +3602,7 @@ namespace fml {
         }
     }
     template<std::floating_point T,std::size_t N> constexpr bool is_identity(const mat<T,N>& m,T e){for(std::size_t c=0;c<N;++c)for(std::size_t r=0;r<N;++r)if(!(std::abs(m[c][r]-T(c==r))<=e))return false;return true;}
-    template<std::floating_point T,std::size_t N> requires(N==2 || N==3)
+    template<std::floating_point T,std::size_t N> requires(small_dimension<N>)
     FML_HOT_INLINE constexpr bool is_identity(const mat<T,N>& m,T e) {
         return detail::identity_small(m,e,std::make_index_sequence<N>{});
     }
@@ -3546,6 +3614,19 @@ namespace fml {
             if(!valid(m[0],m[0],T(1)) || !valid(m[0],m[1],T(0)) || !valid(m[1],m[1],T(1))) return false;
             if constexpr(N==3) if(!valid(m[0],m[2],T(0)) || !valid(m[1],m[2],T(0)) || !valid(m[2],m[2],T(1))) return false;
             return true;
+        } else if constexpr (N == 4) {
+            // Only the upper triangle of the Gram matrix is needed. Match the
+            // left-associated 4x4 product, not the pairwise vector dot.
+            const auto valid=[&](const vec<T,4>& a,const vec<T,4>& b,T target) {
+                const T d=((a.x*b.x+a.y*b.y)+a.z*b.z)+a.w*b.w;
+                return static_cast<unsigned>(std::abs(d-target)<=e);
+            };
+            if (!valid(m[0],m[0],T(1))) return false;
+            // The remaining tests are independent. Avoid a chain of branches.
+            const unsigned norms=valid(m[1],m[1],T(1)) & valid(m[2],m[2],T(1)) & valid(m[3],m[3],T(1));
+            const unsigned cross01=valid(m[0],m[1],T(0)) & valid(m[0],m[2],T(0)) & valid(m[0],m[3],T(0));
+            const unsigned cross23=valid(m[1],m[2],T(0)) & valid(m[1],m[3],T(0)) & valid(m[2],m[3],T(0));
+            return norms & cross01 & cross23;
         } else return is_identity(transpose(m)*m,e);
     }
     template<std::floating_point T> constexpr mat<T,4> translate(const mat<T,4>& m,const vec<T,3>& v){return {m[0],m[1],m[2],m[0]*v.x+m[1]*v.y+m[2]*v.z+m[3]};}
@@ -3561,7 +3642,7 @@ namespace fml {
     template<std::floating_point T> constexpr mat<T,3> mat3_cast(quat_t<T> q){return mat3_cast_unit(q);}
     template<std::floating_point T> constexpr mat<T,4> mat4_cast(quat_t<T> q){return mat4_cast_unit(q);}
     template<std::floating_point T> constexpr quat_t<T> quat_cast(const mat<T,3>& m){return quat_cast_unit(m);}
-    template<std::floating_point T> constexpr quat_t<T> quat_cast(const mat<T,4>& m){return quat_cast_unit(m.template cast<T,3,3>());}
+    template<std::floating_point T> FML_HOT_INLINE constexpr quat_t<T> quat_cast(const mat<T,4>& m){return detail::rotation_block_quat(m);}
     template<bool ZeroToOne,std::floating_point T> constexpr vec<T,3> project_window(const vec<T,3>& p,const mat<T,4>& model,const mat<T,4>& projection,const vec<T,4>& viewport){auto q=projection*(model*vec<T,4>{p,T(1)});auto n=vec<T,3>{q.x,q.y,q.z}/q.w;return {viewport.x+(n.x*T(.5)+T(.5))*viewport.z,viewport.y+(n.y*T(.5)+T(.5))*viewport.w,ZeroToOne?n.z:n.z*T(.5)+T(.5)};}
     template<bool ZeroToOne,std::floating_point T> constexpr vec<T,3> unproject_window(const vec<T,3>& p,const mat<T,4>& model,const mat<T,4>& projection,const vec<T,4>& viewport){vec<T,4> n{T(2)*(p.x-viewport.x)/viewport.z-T(1),T(2)*(p.y-viewport.y)/viewport.w-T(1),ZeroToOne?p.z:T(2)*p.z-T(1),T(1)};auto q=inverse(projection*model)*n;return vec<T,3>{q.x,q.y,q.z}/q.w;}
     template<std::floating_point T> constexpr vec<T,3> project_zo(const vec<T,3>& p,const mat<T,4>& m,const mat<T,4>& q,const vec<T,4>& v){return project_window<true>(p,m,q,v);}
@@ -3640,7 +3721,7 @@ namespace fml {
     template<std::size_t N> constexpr vec<float,N> int_bits_to_float(const vec<std::int32_t,N>& a){return generate<float,N>([&](auto i){return int_bits_to_float(a[i]);});}
     template<std::size_t N> constexpr vec<float,N> uint_bits_to_float(const vec<std::uint32_t,N>& a){return generate<float,N>([&](auto i){return uint_bits_to_float(a[i]);});}
     namespace detail {
-        template<unsigned B,bool Signed,std::floating_point T> constexpr std::uint32_t pack_norm_lane(T x){constexpr std::uint32_t m=(1u<<B)-1;constexpr T k=T(Signed?(1u<<(B-1))-1:m);if(std::isnan(x))return 0;auto q=std::round(std::clamp(x,Signed?T(-1):T(0),T(1))*k);return std::uint32_t(std::int32_t(q))&m;}
+
         template<unsigned B,bool Signed,std::size_t N,std::floating_point T> constexpr std::uint32_t pack_norm(const vec<T,N>& v){static_assert(B*N==32);std::uint32_t r=0;for(std::size_t i=0;i<N;++i)r|=pack_norm_lane<B,Signed>(v[i])<<(i*B);return r;}
         template<unsigned B,bool Signed,std::size_t N> constexpr vec<float,N> unpack_norm(std::uint32_t p){constexpr std::uint32_t m=(1u<<B)-1;return generate<float,N>([&](auto i){std::uint32_t u=(p>>(i*B))&m;if constexpr(Signed){const auto s=bitfield_extract(std::bit_cast<std::int32_t>(u),0,B);return std::max(-1.f,float(s)*(1.f/float((1u<<(B-1))-1)));}else return float(u)*(1.f/float(m));});}
         // Binary16 conversion, round to nearest ties to even, independent of FP rounding mode.
@@ -3673,8 +3754,11 @@ namespace fml::colors {
     template<std::floating_point T> constexpr vec<T,4> invert(vec<T,4> c){return {invert(rgb_channels(c)),c.w};}
     template<std::floating_point T> constexpr vec<T,4> invert_alpha(vec<T,4> c){return {c.x,c.y,c.z,T(1)-c.w};}
     template<std::floating_point T> constexpr vec<T,3> grayscale_average(vec<T,3> c){T g=(c.x+c.y+c.z)/T(3);return {g,g,g};}
-    template<std::floating_point T> constexpr vec<T,3> grayscale_lightness(vec<T,3> c){T g=(std::min({c.x,c.y,c.z})+std::max({c.x,c.y,c.z}))*T(.5);return {g,g,g};}
-    template<std::floating_point T> constexpr vec<T,3> grayscale_srgb(vec<T,3> c){return linear_to_srgb(grayscale(srgb_to_linear(c)));}
+    template<std::floating_point T> constexpr vec<T,3> grayscale_lightness(vec<T,3> c){T g=(std::min(std::min(c.x, c.y), c.z)+std::max(std::max(c.x, c.y), c.z))*T(.5);return {g,g,g};}
+    template<std::floating_point T> constexpr vec<T,3> grayscale_srgb(vec<T,3> c) {
+        const T gray = linear_to_srgb(luminance(srgb_to_linear(c)));
+        return {gray, gray, gray};
+    }
     template<std::floating_point T> constexpr vec<T,3> sepia(vec<T,3> c){return {c.x*T(.393)+c.y*T(.769)+c.z*T(.189),c.x*T(.349)+c.y*T(.686)+c.z*T(.168),c.x*T(.272)+c.y*T(.534)+c.z*T(.131)};}
     template<std::floating_point T> constexpr vec<T,3> adjust_brightness(vec<T,3> c,T amount){return c+amount;}
     template<std::floating_point T> constexpr vec<T,3> adjust_contrast(vec<T,3> c,T factor,T pivot=T(.5)){return (c-pivot)*factor+pivot;}
@@ -3686,7 +3770,7 @@ namespace fml::colors {
     template<std::floating_point T> constexpr vec<T,3> xyy_to_xyz(vec<T,3> c){if(c.y==T(0))return {};T k=c.z/c.y;return {c.x*k,c.z,(T(1)-c.x-c.y)*k};}
     template<std::floating_point T> constexpr vec<T,3> lab_to_lch(vec<T,3> c){return oklab_to_oklch(c);}
     template<std::floating_point T> constexpr vec<T,3> lch_to_lab(vec<T,3> c){return oklch_to_oklab(c);}
-    template<std::floating_point T> constexpr vec<T,4> rgb_to_cmyk(vec<T,3> c){T v=std::max({c.x,c.y,c.z});if(v==T(0))return {0,0,0,1};return {T(1)-c.x/v,T(1)-c.y/v,T(1)-c.z/v,T(1)-v};}
+    template<std::floating_point T> constexpr vec<T,4> rgb_to_cmyk(vec<T,3> c){T v=std::max(std::max(c.x, c.y), c.z);if(v==T(0))return {0,0,0,1};return {T(1)-c.x/v,T(1)-c.y/v,T(1)-c.z/v,T(1)-v};}
     template<std::floating_point T> constexpr vec<T,3> cmyk_to_rgb(vec<T,4> c){return (T(1)-rgb_channels(c))*(T(1)-c.w);}
 #define FML_RGBA_UNARY(name) template<std::floating_point T> constexpr vec<T,4> name(vec<T,4> c){return {name(rgb_channels(c)),c.w};}
     FML_RGBA_UNARY(grayscale) FML_RGBA_UNARY(grayscale_average) FML_RGBA_UNARY(grayscale_lightness) FML_RGBA_UNARY(grayscale_srgb) FML_RGBA_UNARY(sepia)
@@ -3734,10 +3818,34 @@ namespace fml::colors {
             else {static_assert(M!=M,"nonseparable blend mode");}
         }
         template<std::floating_point T> constexpr T blend_lum(vec<T,3> c){return c.x*T(.3)+c.y*T(.59)+c.z*T(.11);}
-        template<std::floating_point T> constexpr T blend_sat(vec<T,3> c){return std::max({c.x,c.y,c.z})-std::min({c.x,c.y,c.z});}
-        template<std::floating_point T> constexpr vec<T,3> clip_color(vec<T,3> c){T l=blend_lum(c),n=std::min({c.x,c.y,c.z}),x=std::max({c.x,c.y,c.z});if(n<T(0))c=vec<T,3>(l)+(c-l)*(l/(l-n));if(x>T(1))c=vec<T,3>(l)+(c-l)*((T(1)-l)/(x-l));return c;}
+        template<std::floating_point T> constexpr T blend_sat(vec<T,3> c){return std::max(std::max(c.x, c.y), c.z)-std::min(std::min(c.x, c.y), c.z);}
+        template<std::floating_point T> constexpr vec<T,3> clip_color(vec<T,3> c){T l=blend_lum(c),n=std::min(std::min(c.x, c.y), c.z),x=std::max(std::max(c.x, c.y), c.z);if(n<T(0))c=vec<T,3>(l)+(c-l)*(l/(l-n));if(x>T(1))c=vec<T,3>(l)+(c-l)*((T(1)-l)/(x-l));return c;}
         template<std::floating_point T> constexpr vec<T,3> set_lum(vec<T,3> c,T l){return clip_color(c+(l-blend_lum(c)));}
-        template<std::floating_point T> constexpr vec<T,3> set_sat(vec<T,3> c,T s){std::size_t lo=0,mid=1,hi=2;if(c[lo]>c[mid])std::swap(lo,mid);if(c[mid]>c[hi])std::swap(mid,hi);if(c[lo]>c[mid])std::swap(lo,mid);vec<T,3> r{};if(c[hi]>c[lo]){r[mid]=(c[mid]-c[lo])*s/(c[hi]-c[lo]);r[hi]=s;}return r;}
+        template<int L, int M, int H, std::floating_point T>
+        FML_HOT_INLINE constexpr vec<T,3> ordered_sat(vec<T,3> c, T s) {
+            vec<T,3> r{};
+            if (c[H] > c[L]) {
+                r[M] = (c[M] - c[L]) * s / (c[H] - c[L]);
+                r[H] = s;
+            }
+            return r;
+        }
+        template<std::floating_point T> constexpr vec<T,3> set_sat(vec<T,3> c, T s) {
+            // Stable ordering, including equal channels. The distinct permutations
+            // keep all reads and writes at constant offsets.
+            if (c.x > c.y) {
+                if (c.x > c.z) {
+                    if (c.y > c.z) return ordered_sat<2,1,0>(c,s);
+                    return ordered_sat<1,2,0>(c,s);
+                }
+                return ordered_sat<1,0,2>(c,s);
+            }
+            if (c.y > c.z) {
+                if (c.x > c.z) return ordered_sat<2,0,1>(c,s);
+                return ordered_sat<0,2,1>(c,s);
+            }
+            return ordered_sat<0,1,2>(c,s);
+        }
     }
     template<blend_mode M,std::floating_point T> FML_HOT_INLINE constexpr vec<T,3> blend(vec<T,3> backdrop,vec<T,3> source){
         if constexpr(M==blend_mode::hue)return detail::set_lum(detail::set_sat(source,detail::blend_sat(backdrop)),detail::blend_lum(backdrop));
@@ -3806,7 +3914,9 @@ namespace fml {
         if constexpr(small_dimension<sizeof...(B)>) {
             constexpr std::array<unsigned,sizeof...(B)> widths{B...};
             constexpr auto offsets=detail::packed_offsets<B...>();
-            auto lane=[&]<std::size_t I>() {constexpr unsigned n=widths[I];constexpr auto m=(1u<<n)-1;T x=v[I];auto q=std::isnan(x)?0u:std::uint32_t(std::round(std::clamp(x,T(0),T(1))*T(m)));return std::uint64_t(q)<<offsets[I];};
+            auto lane=[&]<std::size_t I>() {
+                return std::uint64_t(detail::pack_norm_lane<widths[I],false>(v[I]))<<offsets[I];
+            };
             return [&]<std::size_t... I>(std::index_sequence<I...>){return (lane.template operator()<I>()|...);}(std::make_index_sequence<sizeof...(B)>{});
         } else {constexpr std::array<unsigned,sizeof...(B)> widths{B...};std::uint64_t out=0;unsigned offset=0;for(std::size_t i=0;i<widths.size();++i){auto n=widths[i];auto m=(1u<<n)-1;T x=v[i];auto q=std::isnan(x)?0u:std::uint32_t(std::round(std::clamp(x,T(0),T(1))*T(m)));out|=std::uint64_t(q)<<offset;offset+=n;}return out;}
     }
@@ -3824,7 +3934,9 @@ namespace fml {
         if constexpr(small_dimension<sizeof...(B)>) {
             constexpr std::array<unsigned,sizeof...(B)> widths{B...};
             constexpr auto offsets=detail::packed_offsets<B...>();
-            auto lane=[&]<std::size_t I>() {constexpr unsigned n=widths[I];constexpr auto m=(1u<<n)-1;T x=v[I];constexpr auto k=(1u<<(n-1))-1;auto q=std::isnan(x)?0:std::int32_t(std::round(std::clamp(x,T(-1),T(1))*T(k)));return std::uint64_t(std::uint32_t(q)&m)<<offsets[I];};
+            auto lane=[&]<std::size_t I>() {
+                return std::uint64_t(detail::pack_norm_lane<widths[I],true>(v[I]))<<offsets[I];
+            };
             return [&]<std::size_t... I>(std::index_sequence<I...>){return (lane.template operator()<I>()|...);}(std::make_index_sequence<sizeof...(B)>{});
         } else {constexpr std::array<unsigned,sizeof...(B)> widths{B...};std::uint64_t out=0;unsigned offset=0;for(std::size_t i=0;i<widths.size();++i){auto n=widths[i];auto m=(1u<<n)-1,k=(1u<<(n-1))-1;T x=v[i];auto q=std::isnan(x)?0:std::int32_t(std::round(std::clamp(x,T(-1),T(1))*T(k)));out|=std::uint64_t(std::uint32_t(q)&m)<<offset;offset+=n;}return out;}
     }
@@ -3891,13 +4003,31 @@ namespace fml {
     }
     constexpr std::uint32_t pack_f2x11_1x10(vec3f v){return detail::pack_ufloat<6>(v.x)|(detail::pack_ufloat<6>(v.y)<<11)|(detail::pack_ufloat<5>(v.z)<<22);}
     constexpr vec3f unpack_f2x11_1x10(std::uint32_t p){return {detail::unpack_ufloat<6>(p&2047u),detail::unpack_ufloat<6>((p>>11)&2047u),detail::unpack_ufloat<5>(p>>22)};}
-    constexpr std::uint32_t pack_f3x9_e1x5(vec3f v){v=generate<float,3>([&](auto i){return std::isnan(v[i])?0.f:std::clamp(v[i],0.f,65408.f);});float m=comp_max(v);if(m==0)return 0;int e=0;std::frexp(m,&e);e=std::clamp(e+15,0,31);float scale=std::ldexp(1.f,24-e);if(std::round(m*scale)>=512.f&&e<31){++e;scale*=.5f;}auto q=[&](float x){return std::uint32_t(std::round(x*scale));};return q(v.x)|(q(v.y)<<9)|(q(v.z)<<18)|(std::uint32_t(e)<<27);}
-    constexpr vec3f unpack_f3x9_e1x5(std::uint32_t p){return vec3f{float(p&511u),float((p>>9)&511u),float((p>>18)&511u)}*std::ldexp(1.f,int(p>>27)-24);}
+    constexpr std::uint32_t pack_f3x9_e1x5(vec3f v) {
+        v=generate<float,3>([&](auto i){return std::min(v[i]>0.f ? v[i] : 0.f,65408.f);});
+        const float m=comp_max(v);
+        // From frexp(m)+15 to biased binary32 exponent minus 111. Values
+        // below the smallest shared exponent (zero included) use e=0.
+        const int e0=std::max(0,int(std::bit_cast<std::uint32_t>(m)>>23)-111);
+        float scale=std::bit_cast<float>(std::uint32_t(151-e0)<<23);
+        const bool carry=m*scale>=511.5f;
+        if (carry) scale*=.5f;
+        const auto q=[&](float x){return std::uint32_t(std::int32_t(double(x*scale)+0.5));};
+        return q(v.x)|(q(v.y)<<9)|(q(v.z)<<18)|(std::uint32_t(e0+carry)<<27);
+    }
+    constexpr vec3f unpack_f3x9_e1x5(std::uint32_t p) {
+        const float scale=std::bit_cast<float>(((p>>27)+103u)<<23);
+        return vec3f{float(p&511u),float((p>>9)&511u),float((p>>18)&511u)}*scale;
+    }
     template<std::floating_point T,std::size_t N> constexpr vec<T,N> mod(const vec<T,N>& a,std::type_identity_t<T> b){return generate<T,N>([&](auto i){return fml::mod(a[i],b);});}
-    template<std::floating_point T,std::size_t N> constexpr mask<N> isfinite(const vec<T,N>& a){mask<N> r{};for(std::size_t i=0;i<N;++i)r[i]=std::isfinite(a[i]);return r;}
+    template<std::floating_point T,std::size_t N> constexpr mask<N> isfinite(const vec<T,N>& a) {
+        return detail::generate_mask<N>([&](auto i){ return std::isfinite(a[i]); });
+    }
     template<std::floating_point T> constexpr bool isfinite(T x){return std::isfinite(x);}
     template<std::floating_point T> constexpr bool isdenormal(T x){return std::fpclassify(x)==FP_SUBNORMAL;}
-    template<std::floating_point T,std::size_t N> constexpr mask<N> isdenormal(const vec<T,N>& a){mask<N> r{};for(std::size_t i=0;i<N;++i)r[i]=isdenormal(a[i]);return r;}
+    template<std::floating_point T,std::size_t N> constexpr mask<N> isdenormal(const vec<T,N>& a) {
+        return detail::generate_mask<N>([&](auto i){ return isdenormal(a[i]); });
+    }
     template<class V> constexpr V pow2(V x){return x*x;}
     template<class V> constexpr V pow3(V x){return x*x*x;}
     template<class V> constexpr V pow4(V x){auto y=x*x;return y*y;}
@@ -3918,12 +4048,39 @@ namespace fml {
     template<scalar T,std::size_t N> FML_HOT_INLINE constexpr vec<T,N> min(const vec<T,N>& a,const vec<T,N>& b,const vec<T,N>& c,const vec<T,N>& d){return min(min(a,b),min(c,d));}
     template<scalar T,std::size_t N> FML_HOT_INLINE constexpr vec<T,N> max(const vec<T,N>& a,const vec<T,N>& b,const vec<T,N>& c,const vec<T,N>& d){return max(max(a,b),max(c,d));}
     template<std::floating_point T> FML_HOT_INLINE constexpr T log(T x,T base){return std::log(x)/std::log(base);}
-    template<std::floating_point T,std::size_t N> FML_HOT_INLINE constexpr vec<T,N> log(const vec<T,N>& x,T base){return generate<T,N>([&](auto i){return log(x[i],base);});}
+    template<std::floating_point T,std::size_t N> FML_HOT_INLINE constexpr vec<T,N> log(const vec<T,N>& x,T base){
+        const T divisor = std::log(base);
+        return generate<T,N>([&](auto i){return std::log(x[i])/divisor;});
+    }
     template<std::floating_point T> constexpr T wrap_angle(T a){return mod(a,TAU<T>);}
     template<std::floating_point T> constexpr T mirror_clamp(T a){return std::min(std::abs(a),T(1));}
     template<std::floating_point T,std::size_t N> constexpr vec<T,N> mirror_clamp(const vec<T,N>& a){return min(abs(a),T(1));}
-    template<std::floating_point T> constexpr T next_float(T x){return std::nextafter(x,std::numeric_limits<T>::infinity());}
-    template<std::floating_point T> constexpr T prev_float(T x){return std::nextafter(x,-std::numeric_limits<T>::infinity());}
+    namespace detail {
+        template<bool Up, std::floating_point T>
+        FML_HOT_INLINE constexpr T adjacent_float(T x) {
+            if constexpr (std::numeric_limits<T>::is_iec559 && std::numeric_limits<T>::radix == 2 &&
+                std::numeric_limits<unsigned char>::digits == 8 &&
+                ((sizeof(T)==4 && std::numeric_limits<T>::digits==24) ||
+                 (sizeof(T)==8 && std::numeric_limits<T>::digits==53))) {
+                using U = std::conditional_t<sizeof(T)==4,std::uint32_t,std::uint64_t>;
+                constexpr U one = std::bit_cast<U>(T(1));
+                if constexpr (one == (U(std::numeric_limits<T>::max_exponent-1) << (std::numeric_limits<T>::digits-1))) {
+                    // Delegate special values and range boundaries to preserve nextafter's range error and exception handling.
+                    constexpr U sign = U(1) << (std::numeric_limits<U>::digits-1);
+                    constexpr U low = std::bit_cast<U>(std::numeric_limits<T>::min());
+                    constexpr U high = std::bit_cast<U>(std::numeric_limits<T>::max());
+                    const U bits = std::bit_cast<U>(x);
+                    if (U((bits & ~sign) - (low+1)) < high-(low+1)) {
+                        const U step = U(1) - U(2)*(bits >> (std::numeric_limits<U>::digits-1));
+                        return std::bit_cast<T>(U(Up ? bits+step : bits-step));
+                    }
+                }
+            }
+            return std::nextafter(x,Up ? std::numeric_limits<T>::infinity() : -std::numeric_limits<T>::infinity());
+        }
+    }
+    template<std::floating_point T> constexpr T next_float(T x){return detail::adjacent_float<true>(x);}
+    template<std::floating_point T> constexpr T prev_float(T x){return detail::adjacent_float<false>(x);}
     template<std::floating_point T,std::size_t N> constexpr vec<T,N> next_float(const vec<T,N>& a){return generate<T,N>([&](auto i){return next_float(a[i]);});}
     template<std::floating_point T,std::size_t N> constexpr vec<T,N> prev_float(const vec<T,N>& a){return generate<T,N>([&](auto i){return prev_float(a[i]);});}
     template<std::floating_point T> constexpr T cot(T x){return T(1)/std::tan(x);}
@@ -4061,6 +4218,198 @@ namespace fml::colors {
     template<std::floating_point T> constexpr vec<T,3> blend_subtract(vec<T,3> b,vec<T,3> s){return b-s;}
 }
 namespace fml {using colors::invert_rgba;using colors::pack_rgbm;using colors::unpack_rgbm;using colors::blend_add;using colors::blend_subtract;}
+
+namespace fml {
+    namespace detail {
+        // Given hi >= lo, unsigned subtraction is the exact nonnegative
+        // distance even when the two signed coordinates straddle zero.
+        template<std::integral T>
+        constexpr auto rect_gap(T hi, T lo) noexcept {
+            using U = std::make_unsigned_t<T>;
+            return U(U(hi) - U(lo));
+        }
+
+        template<scalar T>
+        constexpr bool rect_axis_valid(T x, T w) noexcept {
+            if constexpr (std::integral<T>) return w > 0;
+            else {
+                const T end = x + w;
+                return (x < end) & (end <= std::numeric_limits<T>::max());
+            }
+        }
+
+        template<scalar T>
+        constexpr bool rect_axis_has(T x, T w, T p) noexcept {
+            if constexpr (std::integral<T>)
+                return (x <= p) & (rect_gap(p, x) < std::make_unsigned_t<T>(w));
+            else return (x <= p) & (p < x + w);
+        }
+
+        template<bool QueryValid=false, scalar T>
+        constexpr bool rect_axis_overlap(T a, T w, T b, T v) noexcept {
+            if constexpr (std::integral<T>) {
+                using U = std::make_unsigned_t<T>;
+                const T start = std::max(a, b);
+                return (QueryValid || w > 0) & (v > 0) & (rect_gap(start, a) < U(w)) & (rect_gap(start, b) < U(v));
+            } else {
+                return (QueryValid || rect_axis_valid(a,w)) & rect_axis_valid(b,v) & (a < b + v) & (b < a + w);
+            }
+        }
+
+        // Called only for overlapping intervals. Both start offsets fit in T.
+        template<scalar T>
+        constexpr T rect_span(T a, T w, T b, T v, T start) noexcept {
+            if constexpr (std::integral<T>)
+                return T(std::min(w - T(rect_gap(start,a)), v - T(rect_gap(start,b))));
+            else {
+                const T end = std::min(a+w, b+v);
+                if (a == b) return std::min(w,v);
+                // Preserve the stored width of a fully contained interval.
+                if (start == a && end == a+w) return w;
+                if (start == b && end == b+v) return v;
+                return end - start;
+            }
+        }
+
+        template<scalar T>
+        constexpr bool rect_axis_encloses(T a, T w, T b, T v) noexcept {
+            if constexpr (std::integral<T>)
+                return a <= b && v <= w && rect_gap(b,a) <= std::make_unsigned_t<T>(w-v);
+            else return a <= b && b+v <= a+w;
+        }
+    }
+
+    // Half-open, positive extents. Integer upper endpoints need not fit in T.
+    template<scalar T = float>
+    struct rect {
+        T x{}, y{}, w{}, h{};
+
+        constexpr rect() noexcept = default;
+        constexpr rect(T x_, T y_, T w_, T h_) noexcept : x(x_), y(y_), w(w_), h(h_) {}
+        constexpr rect(vec<T,2> p, vec<T,2> size) noexcept : rect(p.x,p.y,size.x,size.y) {}
+        constexpr bool operator==(const rect&) const noexcept = default;
+        constexpr vec<T,2> position() const noexcept { return {x,y}; }
+        constexpr vec<T,2> size() const noexcept { return {w,h}; }
+        constexpr T width() const noexcept { return w; }
+        constexpr T height() const noexcept { return h; }
+        template<scalar U>
+        constexpr rect<U> cast() const noexcept {
+            return {static_cast<U>(x),static_cast<U>(y),static_cast<U>(w),static_cast<U>(h)};
+        }
+        constexpr bool empty() const noexcept {
+            return !(detail::rect_axis_valid(x,w) & detail::rect_axis_valid(y,h));
+        }
+        constexpr bool contains(T px, T py) const noexcept {
+            return (!empty()) & detail::rect_axis_has(x,w,px) & detail::rect_axis_has(y,h,py);
+        }
+        constexpr bool contains(vec<T,2> p) const noexcept { return contains(p.x,p.y); }
+        constexpr bool contains(const rect& b) const noexcept {
+            return !empty() && !b.empty() && detail::rect_axis_encloses(x,w,b.x,b.w) &&
+                   detail::rect_axis_encloses(y,h,b.y,b.h);
+        }
+        constexpr bool overlaps(const rect& b) const noexcept {
+            return detail::rect_axis_overlap(x,w,b.x,b.w) & detail::rect_axis_overlap(y,h,b.y,b.h);
+        }
+        constexpr bool intersects(const rect& b) const noexcept { return overlaps(b); }
+        constexpr std::optional<rect> intersect(const rect& b) const noexcept {
+            if (!overlaps(b)) return {};
+            const T left = std::max(x,b.x), top = std::max(y,b.y);
+            return rect{left,top,detail::rect_span(x,w,b.x,b.w,left),
+                                 detail::rect_span(y,h,b.y,b.h,top)};
+        }
+    };
+
+    template<scalar T = float> using rect_t = rect<T>;
+    using rectf = rect<float>;
+    using rectd = rect<double>;
+    using rectld = rect<long double>;
+    using rectb = rect<std::int8_t>;
+    using rectub = rect<std::uint8_t>;
+    using rects = rect<std::int16_t>;
+    using rectus = rect<std::uint16_t>;
+    using recti = rect<std::int32_t>;
+    using rectui = rect<std::uint32_t>;
+    using rectl = rect<std::int64_t>;
+    using rectul = rect<std::uint64_t>;
+
+    template<scalar T> constexpr bool contains(const rect<T>& a, vec<T,2> p) noexcept {
+        return a.contains(p);
+    }
+    template<scalar T> constexpr bool contains(const rect<T>& a, const rect<T>& b) noexcept {
+        return a.contains(b);
+    }
+    template<scalar T> constexpr bool intersects(const rect<T>& a, const rect<T>& b) noexcept {
+        return a.overlaps(b);
+    }
+    template<scalar T> constexpr std::optional<rect<T>> intersect(const rect<T>& a, const rect<T>& b) noexcept {
+        return a.intersect(b);
+    }
+    template<scalar T> constexpr bool intersect(const rect<T>& a, const rect<T>& b, rect<T>& out) noexcept {
+        const auto result = a.intersect(b);
+        if (!result) return false;
+        out = *result;
+        return true;
+    }
+
+    namespace detail {
+        // A fixed trip count lets a conservative vectorizer see a full block
+        // without pointer overlap checks against the byte output stream.
+        template<class F>
+        constexpr void rect_flags(std::span<std::uint8_t> out, F test) noexcept {
+            constexpr std::size_t count = 32;
+            std::size_t pos = 0;
+            for (; out.size()-pos >= count; pos+=count) {
+                std::array<std::uint8_t,count> tmp;
+                for (std::size_t j=0; j<count; ++j) tmp[j] = test(pos+j);
+                std::ranges::copy(tmp, out.data()+pos);
+            }
+            for (;pos<out.size();++pos) out[pos]=test(pos);
+        }
+    }
+
+    // One query against many rectangles. Store 0 or 1 for each input rectangle.
+    template<scalar T>
+    constexpr bool intersects_batch(rect<T> query, std::span<const std::type_identity_t<rect<T>>> boxes,
+                                    std::span<std::uint8_t> out) noexcept {
+        if (boxes.size() != out.size()) return false;
+        if (query.empty()) {
+            std::ranges::fill(out, std::uint8_t(0));
+            return true;
+        }
+        detail::rect_flags(out,[&](std::size_t i){
+            const auto& b = boxes[i];
+            return std::uint8_t(detail::rect_axis_overlap<true>(query.x,query.w,b.x,b.w) &
+                                detail::rect_axis_overlap<true>(query.y,query.h,b.y,b.h));
+        });
+        return true;
+    }
+    template<scalar T>
+    constexpr bool intersects_batch(rect<T> query, soa_view<const T,4> boxes,
+                                    std::span<std::uint8_t> out) noexcept {
+        if (!boxes.valid() || boxes.size() != out.size()) return false;
+        if (query.empty()) {
+            std::ranges::fill(out, std::uint8_t(0));
+            return true;
+        }
+        const auto& [x,y,w,h] = boxes.planes;
+        detail::rect_flags(out,[&](std::size_t i){
+            return std::uint8_t(detail::rect_axis_overlap<true>(query.x,query.w,x[i],w[i]) &
+                                detail::rect_axis_overlap<true>(query.y,query.h,y[i],h[i]));
+        });
+        return true;
+    }
+
+    // Existing 3D boxes have closed faces, including contacts of zero volume.
+    template<std::floating_point T>
+    constexpr bool intersects(const aabb<T>& a, const aabb<T>& b) noexcept { return a.overlaps(b); }
+    template<std::floating_point T>
+    constexpr std::optional<aabb<T>> intersect(const aabb<T>& a, const aabb<T>& b) noexcept {
+        if (!a.overlaps(b)) return {};
+        return aabb<T>{max(a.min,b.min),min(a.max,b.max)};
+    }
+    template<std::floating_point T>
+    constexpr bool intersects(const aabb<T>& b, const sphere<T>& s) noexcept { return intersects(s,b); }
+}
 
 #undef FML_FLATTEN
 #undef FML_HOT_INLINE

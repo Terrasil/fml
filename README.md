@@ -46,13 +46,15 @@ const auto direction = normalize(a);
 
 The installed header is `<fml/fml.h>`. All library symbols are under `fml` (including `fml::colors`). Update the include path, namespace qualifications and any compiler configuration macros when moving from an earlier release.
 
-The fixed-size matrix import/export paths use `std::index_sequence`, `std::array` and ordered fold expressions. Checked inversion of small double-precision matrices uses compile-time elimination stages and retains scaled pivoting, wide intermediates and two-sided residual checks. A flat, constexpr matrix constructor is used for double-precision translation matrices. Other scalar types keep the direct column constructor. Larger matrices use general algorithms. No source-level ISA dispatch, SIMD intrinsics, inline assembly or fast-math options are introduced by these optimizations.
+The fixed-size matrix import/export paths use `std::index_sequence`, `std::array` and ordered fold expressions. Checked inversion of 2x2 and 3x3 float matrices and 2x2 through 4x4 double matrices uses compile-time elimination stages and retains scaled pivoting, wide intermediates and two-sided residual checks. A flat, constexpr matrix constructor is used for double-precision translation matrices. Other scalar types keep the direct column constructor. Larger matrices use general algorithms. No source-level ISA dispatch, SIMD intrinsics, inline assembly or fast-math options are introduced by these optimizations.
 
 Define `FML_DISABLE_INLINE_HINTS` to disable force-inline attributes. Define `FML_DISABLE_FLATTEN` to disable the existing GCC flatten attribute. Both switches must be consistent across translation units. The small-vector coordinate aliases still use the compiler's anonymous-struct extension.
 
 ### Additional performance refinement
 
 The current release uses direct ordered min/max reductions for selected small vectors and a short-circuit compile-time fold for four-component finiteness checks. Direct column construction removes matrix casts from `matrix_cross4` and double-precision single-axis Euler matrices.
+
+The rotation conversion reads the 3x3 block of a 4x4 matrix directly. The 4x4 orthonormality check evaluates the ten distinct entries of the symmetric Gram matrix. Small vector classification, reductions and fixed-size outer products expose independent lanes to the compiler. RGB9E5 and binary16 packing assume IEEE binary32 float with the conventional bit layout. The adjacent-value shortcut checks the representation and uses std::nextafter at range boundaries.
 
 ### Types
 
@@ -135,6 +137,58 @@ ray<float> line{{0, 0, 5}, {0, 0, -1}};
 const bool inside = bounds.contains(vec3f{0, 0, 0});
 const auto hit = intersect(line, bounds);
 ```
+
+### Rectangles and clipping
+
+`rect<T>` stores `x, y, w, h` (origin and extents). `rect<>` defaults to float.
+`rect_t<T>` is an alias. Use `rectf`, `rectd`, `rectld`, or any integer suffix listed under Types.
+All coordinates must use the same scalar type. Explicit conversion with `cast<U>()`
+follows the same representability requirements as vector casts.
+
+```cpp
+constexpr fml::recti viewport{0, 0, 800, 600};
+constexpr fml::recti panel{{760, 550}, {100, 80}};
+constexpr auto clip = fml::intersect(viewport, panel);
+static_assert(clip == fml::recti{760, 550, 40, 50});
+static_assert(!viewport.contains({800, 0}));
+static_assert(fml::intersects(viewport, panel));
+
+fml::recti output{};
+if (fml::intersect(viewport, panel, output)) {
+    // output holds the clipped region. A miss leaves output unchanged.
+}
+```
+
+* The half-open intervals `[x, x+w)` and `[y, y+h)` exclude the right and bottom edges.
+  Touching edges alone give no hit. A nonpositive extent makes the rectangle empty.
+  Empty rectangles never contain or intersect anything, including other empty rectangles.
+* Integer comparisons and clipping avoid signed overflow and unsigned endpoint wrap.
+  Even a rectangle that extends beyond the largest coordinate can be queried.
+  Floating-point endpoints are computed in T. Nonfinite, overflowing or collapsed
+  intervals are empty under normal IEEE floating-point semantics. The returned extents
+  follow floating-point rounding.
+* `a.intersect(b)` and `intersect(a,b)` return an optional rectangle. Use
+  `a.overlaps(b)`, `a.intersects(b)` or `intersects(a,b)` for a boolean.
+  `contains` accepts a point or another rectangle. `position()`, `size()`,
+  `width()`, `height()` and `empty()` are constexpr.
+* `intersects_batch(query, boxes, out)` takes a span of rectangles or a
+  `soa_view<const T,4>` with x/y/w/h planes, plus a separate byte per result.
+  It writes 0 or 1. Mismatched sizes return false without writes.
+  Input and output must not overlap. The loop computes 32 independent flags at
+  a time, then handles the tail without reading past the end.
+
+```cpp
+std::array<fml::rectf, 2> boxes{{{1,1,2,2}, {10,0,1,1}}};
+std::array<std::uint8_t, 2> hits{};
+bool ok = fml::intersects_batch(fml::rectf{0,0,10,10}, boxes, hits);
+// ok == true, hits == {1, 0}
+```
+
+For 3D geometry, `intersect(aabb, aabb)` returns the optional common box.
+`intersects` handles two boxes or a sphere and a box in either argument order.
+Use ordered finite AABB endpoints. As in the original 3D API, touching faces count.
+The ray/box test evaluates independent intervals for nonparallel rays. If floating-point
+traps are enabled, a later axis may now raise an exception even after an earlier miss.
 
 ### Colors and Packing
 
